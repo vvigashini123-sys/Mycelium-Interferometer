@@ -29,6 +29,19 @@ const LEVELS = [
 
 let selectedLevel = LEVELS[1];
 
+const keys = new Set();
+
+const player = {
+  x: 440,
+  y: 295,
+  vx: 0,
+  vy: 0,
+  speed: 3.4,
+  radius: 16,
+  facing: 1, // 1 = right, -1 = left
+  walkCycle: 0,
+};
+
 const mainMenuEl = document.getElementById("mainMenu");
 const levelSelectMenuEl = document.getElementById("levelSelectMenu");
 const instructionsMenuEl = document.getElementById("instructionsMenu");
@@ -438,13 +451,136 @@ document.getElementById("btnReturnMenu").addEventListener("click", () => {
   setScreen("menu");
 });
 
+function updatePlayer() {
+  if (gameState !== "playing") return;
+
+  let dx = 0;
+  let dy = 0;
+
+  if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+  if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+
+  if (dx !== 0 && dy !== 0) {
+    const inv = 1 / Math.SQRT2;
+    dx *= inv;
+    dy *= inv;
+  }
+
+  if (dx !== 0) {
+    player.facing = dx > 0 ? 1 : -1;
+  }
+
+  const targetVx = dx * player.speed;
+  const targetVy = dy * player.speed;
+  const smoothing = 0.22;
+
+  player.vx += (targetVx - player.vx) * smoothing;
+  player.vy += (targetVy - player.vy) * smoothing;
+
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // Screen boundary restrictions
+  const pad = player.radius + 4;
+  player.x = Math.max(pad, Math.min(canvas.width - pad, player.x));
+  player.y = Math.max(pad, Math.min(canvas.height - pad, player.y));
+
+  const moving = Math.hypot(player.vx, player.vy) > 0.25;
+  if (moving) {
+    player.walkCycle += 0.2;
+  }
+}
+
+function drawPlayer() {
+  const { x, y, facing, walkCycle } = player;
+  const bob = Math.sin(walkCycle) * 2;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Soft bioluminescent aura around player for clear visibility
+  const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+  aura.addColorStop(0, "rgba(94, 234, 212, 0.32)");
+  aura.addColorStop(1, "rgba(94, 234, 212, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(0, 15, 11, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(facing, 1);
+  ctx.translate(0, bob);
+
+  // Cloak / body
+  ctx.beginPath();
+  ctx.moveTo(-10, 12);
+  ctx.quadraticCurveTo(-12, -2, -5, -8);
+  ctx.lineTo(6, -8);
+  ctx.quadraticCurveTo(12, -2, 10, 12);
+  ctx.closePath();
+  ctx.fillStyle = "#134e4a";
+  ctx.fill();
+  ctx.strokeStyle = "#5eead4";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Head / hood
+  ctx.beginPath();
+  ctx.arc(0, -10, 8.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#0f766e";
+  ctx.fill();
+  ctx.strokeStyle = "#99f6e4";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Glowing visor
+  ctx.beginPath();
+  ctx.ellipse(3.5, -10, 4, 2.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#fde68a";
+  ctx.fill();
+
+  // Handheld spore-lantern
+  ctx.beginPath();
+  ctx.arc(11, 2, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#5eead4";
+  ctx.fill();
+
+  ctx.restore();
+}
+
+window.addEventListener("keydown", (event) => {
+  if (
+    ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
+      event.code
+    )
+  ) {
+    keys.add(event.code);
+    if (gameState === "playing") {
+      event.preventDefault();
+    }
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.code);
+});
+
 function render() {
   time += 1;
+  updatePlayer();
 
   drawBackground();
   drawHyphaeNetwork();
   drawRockMasses();
   mushrooms.forEach(drawMushroom);
+  drawPlayer();
   drawSpores();
 
   requestAnimationFrame(render);

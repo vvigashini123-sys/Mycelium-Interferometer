@@ -147,63 +147,67 @@ const rockMasses = [
   ],
 ];
 
-// Hyphae network paths weaving through the narrow channels and groves
-const hyphaePaths = [
-  // Main horizontal channel filament
-  [
-    { x: 40, y: 215 },
-    { x: 130, y: 195 },
-    { x: 250, y: 175 },
-    { x: 390, y: 185 },
-    { x: 480, y: 165 },
-    { x: 610, y: 180 },
-    { x: 760, y: 225 },
-    { x: 910, y: 255 },
-  ],
-  // Central vertical channel filament
-  [
-    { x: 435, y: 40 },
-    { x: 445, y: 135 },
-    { x: 430, y: 245 },
-    { x: 440, y: 365 },
-    { x: 475, y: 475 },
-    { x: 490, y: 575 },
-  ],
-  // Lower-left channel branch
-  [
-    { x: 45, y: 380 },
-    { x: 125, y: 405 },
-    { x: 245, y: 440 },
-    { x: 380, y: 465 },
-    { x: 475, y: 475 },
-  ],
-  // Lower-right channel branch
-  [
-    { x: 475, y: 475 },
-    { x: 590, y: 460 },
-    { x: 720, y: 435 },
-    { x: 845, y: 385 },
-    { x: 930, y: 345 },
-  ],
-  // Upper-right grove branch
-  [
-    { x: 610, y: 180 },
-    { x: 685, y: 165 },
-    { x: 785, y: 215 },
-    { x: 865, y: 295 },
-  ],
-  // Fine secondary rootlets
-  [
-    { x: 250, y: 175 },
-    { x: 295, y: 135 },
-    { x: 350, y: 105 },
-  ],
-  [
-    { x: 430, y: 245 },
-    { x: 390, y: 300 },
-    { x: 415, y: 395 },
-  ],
+// Interactive Hyphae Network Nodes & Pathways
+const networkNodes = [
+  { id: "src", x: 65, y: 215, type: "source", active: true, label: "Source" },
+  { id: "n1", x: 250, y: 175, type: "relay", active: true, label: "Relay A" },
+  { id: "n2", x: 435, y: 180, type: "relay", active: false, label: "Relay B" },
+  { id: "n3", x: 245, y: 440, type: "relay", active: true, label: "Relay C" },
+  { id: "n4", x: 475, y: 475, type: "relay", active: false, label: "Relay D" },
+  { id: "n5", x: 690, y: 185, type: "relay", active: true, label: "Relay E" },
+  { id: "core", x: 885, y: 310, type: "receiver", active: false, label: "Core" },
 ];
+
+const networkEdges = [
+  { from: "src", to: "n1" },
+  { from: "n1", to: "n2" },
+  { from: "n1", to: "n3" },
+  { from: "n3", to: "n4" },
+  { from: "n2", to: "n4" },
+  { from: "n2", to: "n5" },
+  { from: "n5", to: "core" },
+  { from: "n4", to: "core" },
+];
+
+const energizedNodes = new Set();
+
+function updateNetworkState() {
+  energizedNodes.clear();
+  const queue = [];
+
+  for (const node of networkNodes) {
+    if (node.type === "source") {
+      energizedNodes.add(node.id);
+      queue.push(node.id);
+    }
+  }
+
+  while (queue.length > 0) {
+    const currentId = queue.shift();
+    for (const edge of networkEdges) {
+      const neighborId =
+        edge.from === currentId ? edge.to : edge.to === currentId ? edge.from : null;
+      if (!neighborId || energizedNodes.has(neighborId)) continue;
+
+      const neighbor = networkNodes.find((n) => n.id === neighborId);
+      if (!neighbor) continue;
+
+      if (neighbor.type === "receiver") {
+        energizedNodes.add(neighbor.id);
+      } else if (neighbor.active) {
+        energizedNodes.add(neighbor.id);
+        queue.push(neighbor.id);
+      }
+    }
+  }
+
+  const coreNode = networkNodes.find((n) => n.type === "receiver");
+  if (coreNode) {
+    coreNode.active = energizedNodes.has(coreNode.id);
+  }
+}
+
+updateNetworkState();
 
 // Glowing mushroom clusters placed in groves and along channel edges
 const mushrooms = [
@@ -266,40 +270,106 @@ function drawHyphaeNetwork() {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  for (let i = 0; i < hyphaePaths.length; i++) {
-    const path = hyphaePaths[i];
-    const pulse = 0.45 + 0.25 * Math.sin(time * 0.025 + i * 1.1);
+  // Draw visible connected pathways between network nodes
+  for (let i = 0; i < networkEdges.length; i++) {
+    const edge = networkEdges[i];
+    const fromNode = networkNodes.find((n) => n.id === edge.from);
+    const toNode = networkNodes.find((n) => n.id === edge.to);
+    if (!fromNode || !toNode) continue;
 
-    // Outer bioluminescent aura
-    ctx.beginPath();
-    ctx.moveTo(path[0].x, path[0].y);
-    for (let j = 1; j < path.length; j++) {
-      const prev = path[j - 1];
-      const curr = path[j];
-      const midX = (prev.x + curr.x) / 2;
-      const midY = (prev.y + curr.y) / 2;
-      ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
-    }
-    ctx.lineTo(path[path.length - 1].x, path[path.length - 1].y);
+    const isEnergized =
+      energizedNodes.has(fromNode.id) &&
+      (toNode.type === "receiver" ? energizedNodes.has(toNode.id) : toNode.active && energizedNodes.has(toNode.id));
 
-    ctx.strokeStyle = `rgba(45, 212, 191, ${0.14 * pulse})`;
-    ctx.lineWidth = 6;
-    ctx.stroke();
+    const midX = (fromNode.x + toNode.x) / 2;
+    const midY = (fromNode.y + toNode.y) / 2 + (i % 2 === 0 ? -14 : 14);
 
-    // Inner bright filament
-    ctx.strokeStyle = `rgba(153, 246, 228, ${0.42 + 0.28 * pulse})`;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Glowing nodes along the hyphae
-    for (let j = 1; j < path.length - 1; j++) {
-      const node = path[j];
+    // Outer glow for energized paths
+    if (isEnergized) {
       ctx.beginPath();
-      ctx.arc(node.x, node.y, 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(204, 251, 241, ${0.55 + 0.35 * pulse})`;
+      ctx.moveTo(fromNode.x, fromNode.y);
+      ctx.quadraticCurveTo(midX, midY, toNode.x, toNode.y);
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.24)";
+      ctx.lineWidth = 8;
+      ctx.stroke();
+    }
+
+    // Main pathway filament
+    ctx.beginPath();
+    ctx.moveTo(fromNode.x, fromNode.y);
+    ctx.quadraticCurveTo(midX, midY, toNode.x, toNode.y);
+    ctx.setLineDash(isEnergized ? [] : [6, 6]);
+    ctx.strokeStyle = isEnergized ? "#5eead4" : "rgba(100, 116, 139, 0.45)";
+    ctx.lineWidth = isEnergized ? 2.6 : 1.5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Animated signal pulse along energized pathways
+    if (isEnergized) {
+      const t = ((time * 0.012 + i * 0.23) % 1);
+      const invT = 1 - t;
+      const px = invT * invT * fromNode.x + 2 * invT * t * midX + t * t * toNode.x;
+      const py = invT * invT * fromNode.y + 2 * invT * t * midY + t * t * toNode.y;
+
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#f0fdfa";
       ctx.fill();
     }
   }
+
+  // Draw interactive network nodes
+  for (const node of networkNodes) {
+    const isPowered = energizedNodes.has(node.id);
+    const distToPlayer = Math.hypot(player.x - node.x, player.y - node.y);
+    const isNear = gameState === "playing" && node.type === "relay" && distToPlayer < 48;
+
+    // Node halo
+    if (isPowered || node.active) {
+      const halo = ctx.createRadialGradient(node.x, node.y, 2, node.x, node.y, 26);
+      const color = node.type === "receiver" ? "251, 191, 36" : "94, 234, 212";
+      halo.addColorStop(0, `rgba(${color}, 0.38)`);
+      halo.addColorStop(1, `rgba(${color}, 0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Proximity highlight ring for interactive relay nodes
+    if (isNear) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 18 + Math.sin(time * 0.1) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(253, 230, 138, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Node body
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.type === "relay" ? 9 : 11, 0, Math.PI * 2);
+    if (node.type === "source") {
+      ctx.fillStyle = "#2dd4bf";
+    } else if (node.type === "receiver") {
+      ctx.fillStyle = isPowered ? "#fbbf24" : "#334155";
+    } else {
+      ctx.fillStyle = node.active ? (isPowered ? "#10b981" : "#0f766e") : "#1e293b";
+    }
+    ctx.fill();
+
+    ctx.strokeStyle = isPowered ? "#f0fdfa" : "#64748b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Interaction hint
+    if (isNear) {
+      ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText("[E] Toggle", node.x, node.y - 22);
+    }
+  }
+
   ctx.restore();
 }
 
@@ -555,6 +625,28 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function toggleRelayNode(node) {
+  if (!node || node.type !== "relay") return;
+  node.active = !node.active;
+  updateNetworkState();
+}
+
+canvas.addEventListener("click", (event) => {
+  if (gameState !== "playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clickX = (event.clientX - rect.left) * scaleX;
+  const clickY = (event.clientY - rect.top) * scaleY;
+
+  for (const node of networkNodes) {
+    if (node.type === "relay" && Math.hypot(clickX - node.x, clickY - node.y) <= 22) {
+      toggleRelayNode(node);
+      break;
+    }
+  }
+});
+
 window.addEventListener("keydown", (event) => {
   if (
     ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
@@ -564,6 +656,16 @@ window.addEventListener("keydown", (event) => {
     keys.add(event.code);
     if (gameState === "playing") {
       event.preventDefault();
+    }
+  }
+
+  if (gameState === "playing" && (event.code === "KeyE" || event.code === "Space")) {
+    event.preventDefault();
+    for (const node of networkNodes) {
+      if (node.type === "relay" && Math.hypot(player.x - node.x, player.y - node.y) < 48) {
+        toggleRelayNode(node);
+        break;
+      }
     }
   }
 });

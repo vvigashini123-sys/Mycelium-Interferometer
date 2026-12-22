@@ -199,7 +199,10 @@ const waveSplitters = [
 
 const energizedNodes = new Set();
 const activeRipples = [];
+const cancellationEffects = [];
 let rippleSpawnTimer = 0;
+let counterRippleSpawnTimer = 0;
+let cancelledCount = 0;
 
 function getEdgeCurveMidpoint(fromNode, toNode, edgeIndex) {
   return {
@@ -208,7 +211,7 @@ function getEdgeCurveMidpoint(fromNode, toNode, edgeIndex) {
   };
 }
 
-function spawnRippleOnEdge(fromId, toId, edgeIndex) {
+function spawnRippleOnEdge(fromId, toId, edgeIndex, phase = 1) {
   const fromNode = networkNodes.find((n) => n.id === fromId);
   if (!fromNode) return;
   const speedByDiff = { Easy: 0.009, Normal: 0.013, Hard: 0.017 };
@@ -216,6 +219,7 @@ function spawnRippleOnEdge(fromId, toId, edgeIndex) {
     fromId,
     toId,
     edgeIndex,
+    phase, // 1 = destructive (crimson), -1 = counter-phase (cyan)
     progress: 0,
     speed: speedByDiff[selectedLevel.difficulty] || 0.013,
     x: fromNode.x,
@@ -596,7 +600,7 @@ function setScreen(state) {
 function updateSelectedLevelUI() {
   selectedLevelNameEl.textContent = selectedLevel.name;
   selectedDifficultyEl.textContent = selectedLevel.difficulty;
-  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty}`;
+  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty} | Cancelled: ${cancelledCount}`;
 }
 
 function renderLevelCards() {
@@ -826,7 +830,19 @@ function updateRipples() {
     for (let i = 0; i < networkEdges.length; i++) {
       const edge = networkEdges[i];
       if (edge.from === "src" && energizedNodes.has(edge.to)) {
-        spawnRippleOnEdge("src", edge.to, i);
+        spawnRippleOnEdge("src", edge.to, i, 1);
+      }
+    }
+  }
+
+  // Emit counter-phase interferometer waves from Core when energized
+  counterRippleSpawnTimer += 1;
+  if (counterRippleSpawnTimer >= 95 && energizedNodes.has("core")) {
+    counterRippleSpawnTimer = 0;
+    for (let i = 0; i < networkEdges.length; i++) {
+      const edge = networkEdges[i];
+      if (edge.to === "core" && energizedNodes.has(edge.from)) {
+        spawnRippleOnEdge("core", edge.from, i, -1);
       }
     }
   }
@@ -870,13 +886,57 @@ function updateRipples() {
 
         if (
           nextId &&
-          isEdgeAllowedBySplitter(r.toId, nextId) &&
+          (r.phase === -1 || isEdgeAllowedBySplitter(r.toId, nextId)) &&
           energizedNodes.has(nextId)
         ) {
-          spawnRippleOnEdge(r.toId, nextId, eIdx);
+          spawnRippleOnEdge(r.toId, nextId, eIdx, r.phase);
         }
       }
       activeRipples.splice(i, 1);
+    }
+  }
+
+  // Interferometer wave cancellation: opposite-phase waves meet and cancel
+  const toRemove = new Set();
+  for (let i = 0; i < activeRipples.length; i++) {
+    if (toRemove.has(i)) continue;
+    for (let j = i + 1; j < activeRipples.length; j++) {
+      if (toRemove.has(j)) continue;
+      const a = activeRipples[i];
+      const b = activeRipples[j];
+      if (a.phase === b.phase) continue;
+
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dist < 22) {
+        toRemove.add(i);
+        toRemove.add(j);
+        cancelledCount += 1;
+        updateSelectedLevelUI();
+        cancellationEffects.push({
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+          radius: 6,
+          alpha: 1,
+        });
+        break;
+      }
+    }
+  }
+
+  if (toRemove.size > 0) {
+    const indices = Array.from(toRemove).sort((a, b) => b - a);
+    for (const idx of indices) {
+      activeRipples.splice(idx, 1);
+    }
+  }
+
+  // Update cancellation visual effects
+  for (let i = cancellationEffects.length - 1; i >= 0; i--) {
+    const fx = cancellationEffects[i];
+    fx.radius += 1.6;
+    fx.alpha -= 0.025;
+    if (fx.alpha <= 0) {
+      cancellationEffects.splice(i, 1);
     }
   }
 }
@@ -890,11 +950,12 @@ function drawRipples() {
     ctx.translate(r.x, r.y);
     ctx.rotate(angle);
 
-    // Destructive outer glow
+    // Destructive (crimson) vs Counter-phase (cyan) outer glow
+    const isDestructive = r.phase === 1;
     const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, pulse + 10);
-    glow.addColorStop(0, "rgba(251, 113, 133, 0.75)");
-    glow.addColorStop(0.5, "rgba(244, 63, 94, 0.35)");
-    glow.addColorStop(1, "rgba(244, 63, 94, 0)");
+    glow.addColorStop(0, isDestructive ? "rgba(251, 113, 133, 0.75)" : "rgba(94, 234, 212, 0.75)");
+    glow.addColorStop(0.5, isDestructive ? "rgba(244, 63, 94, 0.35)" : "rgba(45, 212, 191, 0.35)");
+    glow.addColorStop(1, isDestructive ? "rgba(244, 63, 94, 0)" : "rgba(45, 212, 191, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(0, 0, pulse + 10, 0, Math.PI * 2);
@@ -903,7 +964,7 @@ function drawRipples() {
     // Expanding ripple ring
     ctx.beginPath();
     ctx.arc(0, 0, pulse, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(253, 164, 175, 0.85)";
+    ctx.strokeStyle = isDestructive ? "rgba(253, 164, 175, 0.85)" : "rgba(153, 246, 228, 0.85)";
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -917,6 +978,27 @@ function drawRipples() {
     ctx.fillStyle = "#fff1f2";
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  // Draw wave cancellation burst effects
+  for (const fx of cancellationEffects) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, fx.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(253, 230, 138, ${fx.alpha})`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, fx.radius * 0.55, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(240, 253, 250, ${fx.alpha * 0.6})`;
+    ctx.fill();
+
+    ctx.font = "bold 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = `rgba(253, 230, 138, ${fx.alpha})`;
+    ctx.fillText("WAVE CANCELLED", fx.x, fx.y - fx.radius - 6);
     ctx.restore();
   }
 }

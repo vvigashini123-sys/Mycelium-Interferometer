@@ -4,65 +4,396 @@ const ctx = canvas.getContext("2d");
 const GAME_TITLE = "G1144: Mycelium Interferometer";
 
 let gameState = "start"; // "start" | "playing"
+let time = 0;
 
-function drawStartScreen() {
+// Deterministic pseudo-random helper for consistent cavern details
+function seededRandom(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+const rand = seededRandom(1144);
+
+// Floating bioluminescent spores
+const spores = Array.from({ length: 55 }, () => ({
+  x: rand() * canvas.width,
+  y: rand() * canvas.height,
+  r: 0.8 + rand() * 2.2,
+  speedY: -0.12 - rand() * 0.25,
+  speedX: (rand() - 0.5) * 0.2,
+  phase: rand() * Math.PI * 2,
+  color: rand() > 0.3 ? "94, 234, 212" : "167, 243, 208",
+}));
+
+// Distant background rock pillars
+const bgPillars = Array.from({ length: 9 }, (_, i) => ({
+  x: i * 120 + (rand() - 0.5) * 40,
+  width: 35 + rand() * 55,
+  topCurve: (rand() - 0.5) * 30,
+}));
+
+// Subterranean rock formations / narrow channel walls
+// Each polygon defines a dark cavern mass, leaving narrow winding channels between them
+const rockMasses = [
+  // Top-left ceiling overhang
+  [
+    { x: 0, y: 0 },
+    { x: 340, y: 0 },
+    { x: 310, y: 85 },
+    { x: 240, y: 120 },
+    { x: 170, y: 105 },
+    { x: 110, y: 155 },
+    { x: 0, y: 175 },
+  ],
+  // Top-right ceiling overhang
+  [
+    { x: 520, y: 0 },
+    { x: 960, y: 0 },
+    { x: 960, y: 195 },
+    { x: 860, y: 165 },
+    { x: 770, y: 190 },
+    { x: 690, y: 130 },
+    { x: 600, y: 110 },
+    { x: 540, y: 55 },
+  ],
+  // Central-left grove island (creates narrow upper-left & lower-left channels)
+  [
+    { x: 150, y: 245 },
+    { x: 290, y: 215 },
+    { x: 375, y: 265 },
+    { x: 355, y: 360 },
+    { x: 260, y: 390 },
+    { x: 165, y: 350 },
+    { x: 130, y: 290 },
+  ],
+  // Central-right grove island (creates narrow central & right channels)
+  [
+    { x: 530, y: 220 },
+    { x: 675, y: 235 },
+    { x: 735, y: 310 },
+    { x: 695, y: 395 },
+    { x: 575, y: 405 },
+    { x: 495, y: 345 },
+    { x: 485, y: 265 },
+  ],
+  // Bottom-left floor & wall
+  [
+    { x: 0, y: 410 },
+    { x: 95, y: 435 },
+    { x: 190, y: 485 },
+    { x: 310, y: 495 },
+    { x: 395, y: 535 },
+    { x: 440, y: 600 },
+    { x: 0, y: 600 },
+  ],
+  // Bottom-right floor & wall
+  [
+    { x: 540, y: 600 },
+    { x: 585, y: 530 },
+    { x: 690, y: 495 },
+    { x: 810, y: 465 },
+    { x: 900, y: 420 },
+    { x: 960, y: 405 },
+    { x: 960, y: 600 },
+  ],
+];
+
+// Hyphae network paths weaving through the narrow channels and groves
+const hyphaePaths = [
+  // Main horizontal channel filament
+  [
+    { x: 40, y: 215 },
+    { x: 130, y: 195 },
+    { x: 250, y: 175 },
+    { x: 390, y: 185 },
+    { x: 480, y: 165 },
+    { x: 610, y: 180 },
+    { x: 760, y: 225 },
+    { x: 910, y: 255 },
+  ],
+  // Central vertical channel filament
+  [
+    { x: 435, y: 40 },
+    { x: 445, y: 135 },
+    { x: 430, y: 245 },
+    { x: 440, y: 365 },
+    { x: 475, y: 475 },
+    { x: 490, y: 575 },
+  ],
+  // Lower-left channel branch
+  [
+    { x: 45, y: 380 },
+    { x: 125, y: 405 },
+    { x: 245, y: 440 },
+    { x: 380, y: 465 },
+    { x: 475, y: 475 },
+  ],
+  // Lower-right channel branch
+  [
+    { x: 475, y: 475 },
+    { x: 590, y: 460 },
+    { x: 720, y: 435 },
+    { x: 845, y: 385 },
+    { x: 930, y: 345 },
+  ],
+  // Upper-right grove branch
+  [
+    { x: 610, y: 180 },
+    { x: 685, y: 165 },
+    { x: 785, y: 215 },
+    { x: 865, y: 295 },
+  ],
+  // Fine secondary rootlets
+  [
+    { x: 250, y: 175 },
+    { x: 295, y: 135 },
+    { x: 350, y: 105 },
+  ],
+  [
+    { x: 430, y: 245 },
+    { x: 390, y: 300 },
+    { x: 415, y: 395 },
+  ],
+];
+
+// Glowing mushroom clusters placed in groves and along channel edges
+const mushrooms = [
+  { x: 112, y: 436, scale: 1.15, hue: "cyan", tilt: -0.15 },
+  { x: 134, y: 448, scale: 0.75, hue: "cyan", tilt: 0.2 },
+  { x: 225, y: 486, scale: 1.3, hue: "emerald", tilt: -0.05 },
+  { x: 255, y: 491, scale: 0.85, hue: "emerald", tilt: 0.18 },
+  { x: 340, y: 508, scale: 0.95, hue: "amber", tilt: -0.12 },
+  { x: 625, y: 512, scale: 1.25, hue: "cyan", tilt: 0.1 },
+  { x: 655, y: 502, scale: 0.8, hue: "cyan", tilt: -0.2 },
+  { x: 775, y: 472, scale: 1.35, hue: "emerald", tilt: -0.08 },
+  { x: 810, y: 465, scale: 0.9, hue: "amber", tilt: 0.15 },
+  { x: 215, y: 228, scale: 0.9, hue: "cyan", tilt: -0.1 },
+  { x: 242, y: 222, scale: 0.65, hue: "emerald", tilt: 0.15 },
+  { x: 585, y: 224, scale: 1.0, hue: "amber", tilt: -0.08 },
+  { x: 615, y: 228, scale: 0.7, hue: "cyan", tilt: 0.18 },
+  { x: 845, y: 168, scale: 0.85, hue: "emerald", tilt: 0.1, inverted: true },
+  { x: 190, y: 112, scale: 0.75, hue: "cyan", tilt: -0.12, inverted: true },
+];
+
+const MUSHROOM_PALETTES = {
+  cyan: { glow: "94, 234, 212", cap: "#2dd4bf", rim: "#99f6e4" },
+  emerald: { glow: "52, 211, 153", cap: "#10b981", rim: "#a7f3d0" },
+  amber: { glow: "251, 191, 36", cap: "#f59e0b", rim: "#fde68a" },
+};
+
+function drawBackground() {
   const { width, height } = canvas;
 
-  // Background
-  ctx.fillStyle = "#0b1216";
+  // Deep subterranean gradient
+  const bgGrad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.45,
+    60,
+    width * 0.5,
+    height * 0.5,
+    width * 0.75
+  );
+  bgGrad.addColorStop(0, "#0f1e24");
+  bgGrad.addColorStop(0.55, "#091217");
+  bgGrad.addColorStop(1, "#04080b");
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle interferometer grid
-  ctx.strokeStyle = "rgba(45, 212, 191, 0.08)";
-  ctx.lineWidth = 1;
-  const gridSize = 40;
-  for (let x = 0; x <= width; x += gridSize) {
+  // Distant rock pillars for depth
+  ctx.fillStyle = "#081014";
+  for (const p of bgPillars) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
+    ctx.moveTo(p.x, 0);
+    ctx.quadraticCurveTo(p.x + p.width * 0.3, height * 0.5 + p.topCurve, p.x + 8, height);
+    ctx.lineTo(p.x + p.width, height);
+    ctx.quadraticCurveTo(p.x + p.width * 0.7, height * 0.5 - p.topCurve, p.x + p.width - 6, 0);
+    ctx.closePath();
+    ctx.fill();
   }
-  for (let y = 0; y <= height; y += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
+}
 
-  // Concentric interference rings
+function drawHyphaeNetwork() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  for (let i = 0; i < hyphaePaths.length; i++) {
+    const path = hyphaePaths[i];
+    const pulse = 0.45 + 0.25 * Math.sin(time * 0.025 + i * 1.1);
+
+    // Outer bioluminescent aura
+    ctx.beginPath();
+    ctx.moveTo(path[0].x, path[0].y);
+    for (let j = 1; j < path.length; j++) {
+      const prev = path[j - 1];
+      const curr = path[j];
+      const midX = (prev.x + curr.x) / 2;
+      const midY = (prev.y + curr.y) / 2;
+      ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+    }
+    ctx.lineTo(path[path.length - 1].x, path[path.length - 1].y);
+
+    ctx.strokeStyle = `rgba(45, 212, 191, ${0.14 * pulse})`;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Inner bright filament
+    ctx.strokeStyle = `rgba(153, 246, 228, ${0.42 + 0.28 * pulse})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Glowing nodes along the hyphae
+    for (let j = 1; j < path.length - 1; j++) {
+      const node = path[j];
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(204, 251, 241, ${0.55 + 0.35 * pulse})`;
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRockMasses() {
+  for (const poly of rockMasses) {
+    // Main dark cavern rock
+    ctx.beginPath();
+    ctx.moveTo(poly[0].x, poly[0].y);
+    for (let i = 1; i < poly.length; i++) {
+      ctx.lineTo(poly[i].x, poly[i].y);
+    }
+    ctx.closePath();
+
+    const rockGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    rockGrad.addColorStop(0, "#101b21");
+    rockGrad.addColorStop(1, "#080e12");
+    ctx.fillStyle = rockGrad;
+    ctx.fill();
+
+    // Subtle rim light along narrow channels
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function drawMushroom(m, index) {
+  const palette = MUSHROOM_PALETTES[m.hue];
+  const pulse = 0.75 + 0.25 * Math.sin(time * 0.03 + index * 0.9);
+
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  if (m.inverted) {
+    ctx.scale(1, -1);
+  }
+  ctx.rotate(m.tilt);
+  ctx.scale(m.scale, m.scale);
+
+  // Soft radial bioluminescent halo
+  const halo = ctx.createRadialGradient(0, -24, 2, 0, -24, 46);
+  halo.addColorStop(0, `rgba(${palette.glow}, ${0.32 * pulse})`);
+  halo.addColorStop(1, `rgba(${palette.glow}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, -24, 46, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stem
+  ctx.beginPath();
+  ctx.moveTo(-3.5, 0);
+  ctx.quadraticCurveTo(-2, -14, -2.5, -24);
+  ctx.lineTo(2.5, -24);
+  ctx.quadraticCurveTo(2, -14, 3.5, 0);
+  ctx.closePath();
+  ctx.fillStyle = "#b8dbd3";
+  ctx.fill();
+
+  // Cap
+  ctx.beginPath();
+  ctx.moveTo(-16, -22);
+  ctx.quadraticCurveTo(0, -40, 16, -22);
+  ctx.quadraticCurveTo(0, -18, -16, -22);
+  ctx.closePath();
+  ctx.fillStyle = palette.cap;
+  ctx.fill();
+
+  // Glowing rim highlight
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawSpores() {
+  for (const s of spores) {
+    s.y += s.speedY;
+    s.x += s.speedX + Math.sin(time * 0.02 + s.phase) * 0.12;
+
+    if (s.y < -10) s.y = canvas.height + 10;
+    if (s.x < -10) s.x = canvas.width + 10;
+    if (s.x > canvas.width + 10) s.x = -10;
+
+    const alpha = 0.35 + 0.45 * Math.sin(time * 0.04 + s.phase);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${s.color}, ${alpha})`;
+    ctx.fill();
+  }
+}
+
+function drawStartOverlay() {
+  const { width, height } = canvas;
   const centerX = width / 2;
-  const centerY = height / 2 - 20;
-  for (let r = 80; r <= 240; r += 40) {
+  const centerY = height / 2 - 16;
+
+  // Subtle dark vignette for title readability
+  ctx.fillStyle = "rgba(4, 8, 11, 0.52)";
+  ctx.fillRect(0, 0, width, height);
+
+  // Concentric interferometer rings
+  for (let r = 80; r <= 220; r += 45) {
     ctx.beginPath();
     ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(94, 234, 212, ${0.22 - r / 1400})`;
+    ctx.strokeStyle = `rgba(94, 234, 212, ${0.24 - r / 1200})`;
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
-  // Game Title
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#e2f1ec";
   ctx.font = "bold 36px 'Segoe UI', system-ui, sans-serif";
   ctx.fillText(GAME_TITLE, centerX, centerY);
 
-  // Subtitle / Start prompt
   ctx.fillStyle = "#5eead4";
   ctx.font = "16px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("Click or press Enter to initialize", centerX, centerY + 56);
+  ctx.fillText("Click or press Enter to enter the grove", centerX, centerY + 54);
 }
 
 function render() {
+  time += 1;
+
+  drawBackground();
+  drawHyphaeNetwork();
+  drawRockMasses();
+  mushrooms.forEach(drawMushroom);
+  drawSpores();
+
   if (gameState === "start") {
-    drawStartScreen();
+    drawStartOverlay();
   }
+
+  requestAnimationFrame(render);
 }
 
 function handleStart() {
   if (gameState === "start") {
     gameState = "playing";
-    render();
   }
 }
 
@@ -73,4 +404,4 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-render();
+requestAnimationFrame(render);

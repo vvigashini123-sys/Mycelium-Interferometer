@@ -169,7 +169,46 @@ const networkEdges = [
   { from: "n4", to: "core" },
 ];
 
+// Interactive Wave-Splitters placed on network junctions
+const waveSplitters = [
+  {
+    id: "sp1",
+    nodeId: "n1",
+    x: 250,
+    y: 175,
+    modeIndex: 0,
+    modes: [
+      { label: "UP", targets: ["n2"] },
+      { label: "DOWN", targets: ["n3"] },
+      { label: "DUAL", targets: ["n2", "n3"] },
+    ],
+  },
+  {
+    id: "sp2",
+    nodeId: "n2",
+    x: 435,
+    y: 180,
+    modeIndex: 0,
+    modes: [
+      { label: "RIGHT", targets: ["n5"] },
+      { label: "DOWN", targets: ["n4"] },
+      { label: "DUAL", targets: ["n5", "n4"] },
+    ],
+  },
+];
+
 const energizedNodes = new Set();
+
+function getSplitterForNode(nodeId) {
+  return waveSplitters.find((sp) => sp.nodeId === nodeId) || null;
+}
+
+function isEdgeAllowedBySplitter(fromId, toId) {
+  const splitter = getSplitterForNode(fromId);
+  if (!splitter) return true;
+  const activeMode = splitter.modes[splitter.modeIndex];
+  return activeMode.targets.includes(toId);
+}
 
 function updateNetworkState() {
   energizedNodes.clear();
@@ -185,8 +224,13 @@ function updateNetworkState() {
   while (queue.length > 0) {
     const currentId = queue.shift();
     for (const edge of networkEdges) {
-      const neighborId =
-        edge.from === currentId ? edge.to : edge.to === currentId ? edge.from : null;
+      let neighborId = null;
+      if (edge.from === currentId && isEdgeAllowedBySplitter(currentId, edge.to)) {
+        neighborId = edge.to;
+      } else if (edge.to === currentId && isEdgeAllowedBySplitter(currentId, edge.from)) {
+        neighborId = edge.from;
+      }
+
       if (!neighborId || energizedNodes.has(neighborId)) continue;
 
       const neighbor = networkNodes.find((n) => n.id === neighborId);
@@ -279,6 +323,7 @@ function drawHyphaeNetwork() {
 
     const isEnergized =
       energizedNodes.has(fromNode.id) &&
+      isEdgeAllowedBySplitter(fromNode.id, toNode.id) &&
       (toNode.type === "receiver" ? energizedNodes.has(toNode.id) : toNode.active && energizedNodes.has(toNode.id));
 
     const midX = (fromNode.x + toNode.x) / 2;
@@ -362,11 +407,64 @@ function drawHyphaeNetwork() {
     ctx.stroke();
 
     // Interaction hint
-    if (isNear) {
+    if (isNear && !getSplitterForNode(node.id)) {
       ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#fde68a";
       ctx.fillText("[E] Toggle", node.x, node.y - 22);
+    }
+  }
+
+  // Draw interactive wave-splitters with directional indicators
+  for (const sp of waveSplitters) {
+    const activeMode = sp.modes[sp.modeIndex];
+    const isPowered = energizedNodes.has(sp.nodeId);
+    const distToPlayer = Math.hypot(player.x - sp.x, player.y - sp.y);
+    const isNear = gameState === "playing" && distToPlayer < 52;
+
+    // Directional beams pointing to active targets
+    for (const targetId of activeMode.targets) {
+      const targetNode = networkNodes.find((n) => n.id === targetId);
+      if (!targetNode) continue;
+      const angle = Math.atan2(targetNode.y - sp.y, targetNode.x - sp.x);
+      const tipX = sp.x + Math.cos(angle) * 24;
+      const tipY = sp.y + Math.sin(angle) * 24;
+
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(tipX, tipY);
+      ctx.strokeStyle = isPowered ? "#fde68a" : "#94a3b8";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Arrowhead
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 3, 0, Math.PI * 2);
+      ctx.fillStyle = isPowered ? "#fde68a" : "#94a3b8";
+      ctx.fill();
+    }
+
+    // Crystalline diamond prism body
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = isPowered ? "#0f766e" : "#1e293b";
+    ctx.strokeStyle = isNear ? "#fde68a" : "#5eead4";
+    ctx.lineWidth = isNear ? 2.5 : 1.8;
+    ctx.fillRect(-10, -10, 20, 20);
+    ctx.strokeRect(-10, -10, 20, 20);
+    ctx.restore();
+
+    // Mode label
+    ctx.font = "bold 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f0fdfa";
+    ctx.fillText(activeMode.label, sp.x, sp.y + 24);
+
+    if (isNear) {
+      ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText("[E / Click] Shift Splitter", sp.x, sp.y - 24);
     }
   }
 
@@ -625,6 +723,12 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function shiftSplitter(splitter) {
+  if (!splitter) return;
+  splitter.modeIndex = (splitter.modeIndex + 1) % splitter.modes.length;
+  updateNetworkState();
+}
+
 function toggleRelayNode(node) {
   if (!node || node.type !== "relay") return;
   node.active = !node.active;
@@ -638,6 +742,13 @@ canvas.addEventListener("click", (event) => {
   const scaleY = canvas.height / rect.height;
   const clickX = (event.clientX - rect.left) * scaleX;
   const clickY = (event.clientY - rect.top) * scaleY;
+
+  for (const sp of waveSplitters) {
+    if (Math.hypot(clickX - sp.x, clickY - sp.y) <= 24) {
+      shiftSplitter(sp);
+      return;
+    }
+  }
 
   for (const node of networkNodes) {
     if (node.type === "relay" && Math.hypot(clickX - node.x, clickY - node.y) <= 22) {
@@ -661,6 +772,12 @@ window.addEventListener("keydown", (event) => {
 
   if (gameState === "playing" && (event.code === "KeyE" || event.code === "Space")) {
     event.preventDefault();
+    for (const sp of waveSplitters) {
+      if (Math.hypot(player.x - sp.x, player.y - sp.y) < 52) {
+        shiftSplitter(sp);
+        return;
+      }
+    }
     for (const node of networkNodes) {
       if (node.type === "relay" && Math.hypot(player.x - node.x, player.y - node.y) < 48) {
         toggleRelayNode(node);

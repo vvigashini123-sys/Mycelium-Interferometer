@@ -25,12 +25,244 @@ body {
   padding: 16px;
 }
 
+.canvas-wrapper {
+  position: relative;
+  width: 960px;
+  max-width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #1d353c;
+  box-shadow: 0 0 36px rgba(45, 212, 191, 0.14);
+}
+
 #gameCanvas {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
   background-color: #0b1216;
-  border: 1px solid #1d353c;
+}
+
+.menu-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at center, rgba(6, 14, 18, 0.62), rgba(4, 8, 11, 0.84));
+  backdrop-filter: blur(3px);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.menu-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 32px 28px;
+  border-radius: 12px;
+  background: rgba(11, 20, 25, 0.88);
+  border: 1px solid rgba(94, 234, 212, 0.25);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(45, 212, 191, 0.06);
+  text-align: center;
+}
+
+.menu-card.wide {
+  max-width: 620px;
+}
+
+.menu-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #5eead4;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.menu-title {
+  font-size: 28px;
+  line-height: 1.2;
+  color: #f0fdfa;
+  margin-bottom: 14px;
+  text-shadow: 0 0 18px rgba(94, 234, 212, 0.25);
+}
+
+.difficulty-badge {
+  display: inline-block;
+  padding: 6px 14px;
+  margin-bottom: 24px;
+  border-radius: 999px;
+  background: rgba(15, 34, 40, 0.9);
+  border: 1px solid rgba(94, 234, 212, 0.22);
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.diff-tag {
+  color: #5eead4;
+  font-weight: 600;
+}
+
+.menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.menu-btn {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  background: rgba(16, 32, 38, 0.85);
+  color: #e2f1ec;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.menu-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(24, 48, 56, 0.95);
+  border-color: #5eead4;
+  box-shadow: 0 0 16px rgba(94, 234, 212, 0.2);
+}
+
+.menu-btn.primary {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+  border-color: #5eead4;
+  color: #f0fdfa;
+}
+
+.menu-btn.primary:hover {
+  background: linear-gradient(135deg, #14b8a6, #0d9488);
+}
+
+.section-title {
+  font-size: 22px;
+  color: #f0fdfa;
+  margin-bottom: 6px;
+}
+
+.section-subtitle {
+  font-size: 13px;
+  color: #94a3b8;
+  margin-bottom: 18px;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.level-card {
+  padding: 14px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(94, 234, 212, 0.22);
+  background: rgba(14, 26, 31, 0.9);
+  color: #e2f1ec;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+}
+
+.level-card:hover {
+  transform: translateY(-2px);
+  border-color: #5eead4;
+}
+
+.level-card.selected {
+  border-color: #5eead4;
+  background: rgba(19, 46, 52, 0.95);
+  box-shadow: 0 0 14px rgba(94, 234, 212, 0.22);
+}
+
+.level-card h3 {
+  font-size: 14px;
+  margin-bottom: 4px;
+  color: #f0fdfa;
+}
+
+.level-card .level-diff {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5eead4;
+  margin-bottom: 6px;
+}
+
+.level-card p {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.instructions-body {
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  margin-bottom: 22px;
+}
+
+.instructions-body ul {
+  margin-top: 10px;
+  padding-left: 20px;
+}
+
+.instructions-body li {
+  margin-bottom: 8px;
+}
+
+.instructions-body code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(94, 234, 212, 0.12);
+  color: #5eead4;
+  font-size: 12px;
+}
+
+.menu-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.menu-actions .menu-btn {
+  max-width: 220px;
+}
+
+.game-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.hud-pill,
+.hud-btn {
+  pointer-events: auto;
+  padding: 6px 12px;
   border-radius: 6px;
-  box-shadow: 0 0 32px rgba(45, 212, 191, 0.12);
+  background: rgba(9, 18, 23, 0.82);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  color: #e2f1ec;
+  font-size: 13px;
+}
+
+.hud-btn {
+  cursor: pointer;
+}
+
+.hud-btn:hover {
+  border-color: #5eead4;
+  color: #5eead4;
 }

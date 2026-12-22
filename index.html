@@ -8,7 +8,65 @@
 </head>
 <body>
   <main class="game-container">
-    <canvas id="gameCanvas" width="960" height="600" aria-label="G1144: Mycelium Interferometer Canvas"></canvas>
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" width="960" height="600" aria-label="G1144: Mycelium Interferometer Canvas"></canvas>
+
+      <!-- Main Menu Overlay -->
+      <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
+        <div class="menu-card">
+          <p class="menu-eyebrow">SUBTERRANEAN SIGNAL LAB</p>
+          <h1 class="menu-title">G1144: Mycelium Interferometer</h1>
+          <p id="difficultyBadge" class="difficulty-badge">
+            Selected Grove: <span id="selectedLevelName">Grove I — Shallow Channels</span> ·
+            Difficulty: <span id="selectedDifficulty" class="diff-tag">Normal</span>
+          </p>
+
+          <div class="menu-buttons">
+            <button id="btnStartGame" class="menu-btn primary" type="button">Start Game</button>
+            <button id="btnLevelSelect" class="menu-btn" type="button">Level Selection</button>
+            <button id="btnInstructions" class="menu-btn" type="button">Instructions</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection Overlay -->
+      <section id="levelSelectMenu" class="menu-overlay hidden" aria-label="Level Selection">
+        <div class="menu-card wide">
+          <h2 class="section-title">Select Subterranean Grove</h2>
+          <p class="section-subtitle">Choose a fungal network sector and difficulty tier.</p>
+
+          <div id="levelList" class="level-grid"></div>
+
+          <div class="menu-actions">
+            <button id="btnLevelBack" class="menu-btn" type="button">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Instructions Overlay -->
+      <section id="instructionsMenu" class="menu-overlay hidden" aria-label="Instructions">
+        <div class="menu-card wide">
+          <h2 class="section-title">Instructions</h2>
+          <div class="instructions-body">
+            <p><strong>Objective:</strong> Tune and route bioluminescent signals through the underground hyphae network.</p>
+            <ul>
+              <li><strong>Navigate:</strong> Use <code>Arrow Keys</code> or <code>WASD</code> to move through the narrow subterranean channels.</li>
+              <li><strong>Interferometer Pulse:</strong> Press <code>Space</code> or click to emit a resonance pulse along nearby mycelium filaments.</li>
+              <li><strong>Difficulty Tiers:</strong> Higher groves feature narrower channels, faster spore drift, and denser interference patterns.</li>
+            </ul>
+          </div>
+          <div class="menu-actions">
+            <button id="btnInstructionsBack" class="menu-btn" type="button">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- In-Game HUD (shown when playing) -->
+      <div id="gameHud" class="game-hud hidden">
+        <span id="hudLevelInfo" class="hud-pill">Grove I · Normal</span>
+        <button id="btnReturnMenu" class="hud-btn" type="button">Menu</button>
+      </div>
+    </div>
   </main>
   <script src="game.js"></script>
 </body>

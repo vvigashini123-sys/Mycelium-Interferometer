@@ -3,8 +3,40 @@ const ctx = canvas.getContext("2d");
 
 const GAME_TITLE = "G1144: Mycelium Interferometer";
 
-let gameState = "start"; // "start" | "playing"
+let gameState = "menu"; // "menu" | "levelSelect" | "instructions" | "playing"
 let time = 0;
+
+const LEVELS = [
+  {
+    id: 1,
+    name: "Grove I — Shallow Channels",
+    difficulty: "Easy",
+    description: "Wide fungal corridors with gentle bioluminescent drift.",
+  },
+  {
+    id: 2,
+    name: "Grove II — Tangled Hyphae",
+    difficulty: "Normal",
+    description: "Narrower passages and denser spore interference.",
+  },
+  {
+    id: 3,
+    name: "Grove III — Abyssal Core",
+    difficulty: "Hard",
+    description: "Tight subterranean channels with rapid phase shifts.",
+  },
+];
+
+let selectedLevel = LEVELS[1];
+
+const mainMenuEl = document.getElementById("mainMenu");
+const levelSelectMenuEl = document.getElementById("levelSelectMenu");
+const instructionsMenuEl = document.getElementById("instructionsMenu");
+const gameHudEl = document.getElementById("gameHud");
+const selectedLevelNameEl = document.getElementById("selectedLevelName");
+const selectedDifficultyEl = document.getElementById("selectedDifficulty");
+const hudLevelInfoEl = document.getElementById("hudLevelInfo");
+const levelListEl = document.getElementById("levelList");
 
 // Deterministic pseudo-random helper for consistent cavern details
 function seededRandom(seed) {
@@ -346,34 +378,65 @@ function drawSpores() {
   }
 }
 
-function drawStartOverlay() {
-  const { width, height } = canvas;
-  const centerX = width / 2;
-  const centerY = height / 2 - 16;
-
-  // Subtle dark vignette for title readability
-  ctx.fillStyle = "rgba(4, 8, 11, 0.52)";
-  ctx.fillRect(0, 0, width, height);
-
-  // Concentric interferometer rings
-  for (let r = 80; r <= 220; r += 45) {
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(94, 234, 212, ${0.24 - r / 1200})`;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#e2f1ec";
-  ctx.font = "bold 36px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(GAME_TITLE, centerX, centerY);
-
-  ctx.fillStyle = "#5eead4";
-  ctx.font = "16px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText("Click or press Enter to enter the grove", centerX, centerY + 54);
+function setScreen(state) {
+  gameState = state;
+  mainMenuEl.classList.toggle("hidden", state !== "menu");
+  levelSelectMenuEl.classList.toggle("hidden", state !== "levelSelect");
+  instructionsMenuEl.classList.toggle("hidden", state !== "instructions");
+  gameHudEl.classList.toggle("hidden", state !== "playing");
 }
+
+function updateSelectedLevelUI() {
+  selectedLevelNameEl.textContent = selectedLevel.name;
+  selectedDifficultyEl.textContent = selectedLevel.difficulty;
+  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty}`;
+}
+
+function renderLevelCards() {
+  levelListEl.innerHTML = "";
+  for (const level of LEVELS) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `level-card${level.id === selectedLevel.id ? " selected" : ""}`;
+    card.innerHTML = `
+      <h3>${level.name}</h3>
+      <span class="level-diff">Difficulty: ${level.difficulty}</span>
+      <p>${level.description}</p>
+    `;
+    card.addEventListener("click", () => {
+      selectedLevel = level;
+      updateSelectedLevelUI();
+      renderLevelCards();
+      setScreen("menu");
+    });
+    levelListEl.appendChild(card);
+  }
+}
+
+document.getElementById("btnStartGame").addEventListener("click", () => {
+  setScreen("playing");
+});
+
+document.getElementById("btnLevelSelect").addEventListener("click", () => {
+  renderLevelCards();
+  setScreen("levelSelect");
+});
+
+document.getElementById("btnInstructions").addEventListener("click", () => {
+  setScreen("instructions");
+});
+
+document.getElementById("btnLevelBack").addEventListener("click", () => {
+  setScreen("menu");
+});
+
+document.getElementById("btnInstructionsBack").addEventListener("click", () => {
+  setScreen("menu");
+});
+
+document.getElementById("btnReturnMenu").addEventListener("click", () => {
+  setScreen("menu");
+});
 
 function render() {
   time += 1;
@@ -384,24 +447,9 @@ function render() {
   mushrooms.forEach(drawMushroom);
   drawSpores();
 
-  if (gameState === "start") {
-    drawStartOverlay();
-  }
-
   requestAnimationFrame(render);
 }
 
-function handleStart() {
-  if (gameState === "start") {
-    gameState = "playing";
-  }
-}
-
-canvas.addEventListener("click", handleStart);
-window.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    handleStart();
-  }
-});
-
+updateSelectedLevelUI();
+setScreen("menu");
 requestAnimationFrame(render);

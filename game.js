@@ -198,6 +198,32 @@ const waveSplitters = [
 ];
 
 const energizedNodes = new Set();
+const activeRipples = [];
+let rippleSpawnTimer = 0;
+
+function getEdgeCurveMidpoint(fromNode, toNode, edgeIndex) {
+  return {
+    x: (fromNode.x + toNode.x) / 2,
+    y: (fromNode.y + toNode.y) / 2 + (edgeIndex % 2 === 0 ? -14 : 14),
+  };
+}
+
+function spawnRippleOnEdge(fromId, toId, edgeIndex) {
+  const fromNode = networkNodes.find((n) => n.id === fromId);
+  if (!fromNode) return;
+  const speedByDiff = { Easy: 0.009, Normal: 0.013, Hard: 0.017 };
+  activeRipples.push({
+    fromId,
+    toId,
+    edgeIndex,
+    progress: 0,
+    speed: speedByDiff[selectedLevel.difficulty] || 0.013,
+    x: fromNode.x,
+    y: fromNode.y,
+    dirX: 1,
+    dirY: 0,
+  });
+}
 
 function getSplitterForNode(nodeId) {
   return waveSplitters.find((sp) => sp.nodeId === nodeId) || null;
@@ -791,12 +817,118 @@ window.addEventListener("keyup", (event) => {
   keys.delete(event.code);
 });
 
+function updateRipples() {
+  if (gameState !== "playing") return;
+
+  rippleSpawnTimer += 1;
+  if (rippleSpawnTimer >= 95) {
+    rippleSpawnTimer = 0;
+    for (let i = 0; i < networkEdges.length; i++) {
+      const edge = networkEdges[i];
+      if (edge.from === "src" && energizedNodes.has(edge.to)) {
+        spawnRippleOnEdge("src", edge.to, i);
+      }
+    }
+  }
+
+  for (let i = activeRipples.length - 1; i >= 0; i--) {
+    const r = activeRipples[i];
+    const fromNode = networkNodes.find((n) => n.id === r.fromId);
+    const toNode = networkNodes.find((n) => n.id === r.toId);
+
+    if (!fromNode || !toNode || !energizedNodes.has(r.toId)) {
+      activeRipples.splice(i, 1);
+      continue;
+    }
+
+    r.progress += r.speed;
+    const t = Math.min(1, r.progress);
+    const invT = 1 - t;
+    const mid = getEdgeCurveMidpoint(fromNode, toNode, r.edgeIndex);
+
+    // Position on quadratic Bezier curve
+    r.x = invT * invT * fromNode.x + 2 * invT * t * mid.x + t * t * toNode.x;
+    r.y = invT * invT * fromNode.y + 2 * invT * t * mid.y + t * t * toNode.y;
+
+    // Continuous tangent direction tracking
+    const tx = 2 * invT * (mid.x - fromNode.x) + 2 * t * (toNode.x - mid.x);
+    const ty = 2 * invT * (mid.y - fromNode.y) + 2 * t * (toNode.y - mid.y);
+    const len = Math.hypot(tx, ty) || 1;
+    r.dirX = tx / len;
+    r.dirY = ty / len;
+
+    if (r.progress >= 1) {
+      // Branch to connected downstream energized edges
+      for (let eIdx = 0; eIdx < networkEdges.length; eIdx++) {
+        const edge = networkEdges[eIdx];
+        let nextId = null;
+        if (edge.from === r.toId && edge.to !== r.fromId) {
+          nextId = edge.to;
+        } else if (edge.to === r.toId && edge.from !== r.fromId) {
+          nextId = edge.from;
+        }
+
+        if (
+          nextId &&
+          isEdgeAllowedBySplitter(r.toId, nextId) &&
+          energizedNodes.has(nextId)
+        ) {
+          spawnRippleOnEdge(r.toId, nextId, eIdx);
+        }
+      }
+      activeRipples.splice(i, 1);
+    }
+  }
+}
+
+function drawRipples() {
+  for (const r of activeRipples) {
+    const angle = Math.atan2(r.dirY, r.dirX);
+    const pulse = 10 + Math.sin(time * 0.25) * 3;
+
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(angle);
+
+    // Destructive outer glow
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, pulse + 10);
+    glow.addColorStop(0, "rgba(251, 113, 133, 0.75)");
+    glow.addColorStop(0.5, "rgba(244, 63, 94, 0.35)");
+    glow.addColorStop(1, "rgba(244, 63, 94, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, pulse + 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding ripple ring
+    ctx.beginPath();
+    ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(253, 164, 175, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Directional shockwave chevron
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(-5, -6);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-5, 6);
+    ctx.closePath();
+    ctx.fillStyle = "#fff1f2";
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function render() {
   time += 1;
   updatePlayer();
+  updateRipples();
 
   drawBackground();
   drawHyphaeNetwork();
+  drawRipples();
   drawRockMasses();
   mushrooms.forEach(drawMushroom);
   drawPlayer();

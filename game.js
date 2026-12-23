@@ -744,6 +744,18 @@ function setScreen(state) {
   gameHudEl.classList.toggle("hidden", state !== "playing");
 }
 
+function isLevel2FinalAligned() {
+  const sp1 = waveSplitters[0];
+  const sp2 = waveSplitters[1];
+  const sp3 = waveSplitters[2];
+  if (!sp1 || !sp2 || !sp3) return false;
+  return (
+    sp1.modes[sp1.modeIndex].label === "DUAL" &&
+    sp2.modes[sp2.modeIndex].label === "DOWN" &&
+    sp3.modes[sp3.modeIndex].label === "DUAL"
+  );
+}
+
 function updateHud() {
   const target = selectedLevel.targetCancellations || 5;
   const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
@@ -753,10 +765,18 @@ function updateHud() {
 
   hudLevelTitleEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty}`;
   if (levelCompleted) {
-    hudObjectiveEl.textContent = "Success! All Puzzles Complete — Level 2 Unlocked!";
+    hudObjectiveEl.textContent =
+      selectedLevel.id === 2
+        ? "Final Puzzle Solved! Fungal Grove Stabilized!"
+        : "Success! All Puzzles Complete — Level 2 Unlocked!";
   } else if (selectedLevel.id === 1) {
     const puzzle = LEVEL1_PUZZLES[Math.min(currentPuzzleIndex, LEVEL1_PUZZLES.length - 1)];
     hudObjectiveEl.textContent = puzzle.title;
+  } else if (selectedLevel.id === 2) {
+    const aligned = isLevel2FinalAligned();
+    hudObjectiveEl.textContent = aligned
+      ? `Aligned! Cancel ${Math.max(0, target - cancelledCount)} more ripples`
+      : "Final Puzzle: Align Splitters (A: DUAL, B: DOWN, C: DUAL)";
   } else {
     hudObjectiveEl.textContent = `Objective: Energize Core & Cancel ${target} Ripples`;
   }
@@ -1259,7 +1279,22 @@ function updateRipples() {
               LEVELS[1].unlocked = true;
             }
           }
-        } else if (cancelledCount >= (selectedLevel.targetCancellations || 5) && !levelCompleted) {
+        } else if (
+          selectedLevel.id === 2 &&
+          cancelledCount >= (selectedLevel.targetCancellations || 6) &&
+          isLevel2FinalAligned() &&
+          !levelCompleted
+        ) {
+          levelCompleted = true;
+          activeRipples.length = 0;
+          playTone(440, 880, 0.35, "sine");
+          const nextLevel = LEVELS.find((l) => l.id === 3);
+          if (nextLevel) nextLevel.unlocked = true;
+        } else if (
+          selectedLevel.id !== 2 &&
+          cancelledCount >= (selectedLevel.targetCancellations || 5) &&
+          !levelCompleted
+        ) {
           levelCompleted = true;
           activeRipples.length = 0;
           const nextLevel = LEVELS.find((l) => l.id === selectedLevel.id + 1);
@@ -1586,14 +1621,20 @@ function render() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#5eead4";
     ctx.font = "bold 24px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText("All Puzzles Completed!", canvas.width / 2, 268);
+    ctx.fillText(
+      selectedLevel.id === 2 ? "Final Puzzle Solved!" : "All Puzzles Completed!",
+      canvas.width / 2,
+      268
+    );
 
     ctx.fillStyle = "#fde68a";
     ctx.font = "15px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText(
       selectedLevel.id === 1
         ? "All destructive ripples cancelled · Level 2 Unlocked!"
-        : "Grove stabilized! Use Menu to select another grove.",
+        : selectedLevel.id === 2
+          ? "Wave-splitters aligned & grove stabilized · Level 3 Unlocked!"
+          : "Grove stabilized! Use Menu to select another grove.",
       canvas.width / 2,
       305
     );

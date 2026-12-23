@@ -227,6 +227,14 @@ let sporesActive = true;
 let levelCompleted = false;
 let currentPuzzleIndex = 0;
 
+// Dormant spore dead-end hazards that cycle periodically (inactive in Level 1 tutorial)
+const sporeHazards = [
+  { x: 115, y: 395, radius: 22, state: "dormant", timer: 0, offset: 0 },
+  { x: 370, y: 455, radius: 22, state: "dormant", timer: 0, offset: 80 },
+  { x: 690, y: 430, radius: 22, state: "dormant", timer: 0, offset: 160 },
+  { x: 785, y: 225, radius: 20, state: "dormant", timer: 0, offset: 220 },
+];
+
 const LEVEL1_PUZZLES = [
   {
     title: "Puzzle 1/2: Shift Splitter A to UP & Splitter B to RIGHT",
@@ -881,6 +889,16 @@ function updatePlayer() {
     }
   }
 
+  // Detect contact with active spore dead-end hazards
+  if (sporesActive) {
+    for (const h of sporeHazards) {
+      if (h.state === "active" && Math.hypot(player.x - h.x, player.y - h.y) < player.radius + h.radius) {
+        damagePlayer(15);
+        break;
+      }
+    }
+  }
+
   // Detect contact with destructive network ripple hazards
   for (const r of activeRipples) {
     if (r.phase === 1 && Math.hypot(player.x - r.x, player.y - r.y) < player.radius + 10) {
@@ -1227,9 +1245,90 @@ function drawRipples() {
   }
 }
 
+function updateSporeHazards() {
+  if (gameState !== "playing" || !sporesActive) {
+    for (const h of sporeHazards) {
+      h.state = "dormant";
+    }
+    return;
+  }
+
+  const dormantDur = 140;
+  const warningDur = 65;
+  const activeDur = 95;
+  const totalCycle = dormantDur + warningDur + activeDur;
+
+  for (const h of sporeHazards) {
+    const t = (time + h.offset) % totalCycle;
+    if (t < dormantDur) {
+      h.state = "dormant";
+      h.progress = t / dormantDur;
+    } else if (t < dormantDur + warningDur) {
+      h.state = "warning";
+      h.progress = (t - dormantDur) / warningDur;
+    } else {
+      h.state = "active";
+      h.progress = (t - dormantDur - warningDur) / activeDur;
+    }
+  }
+}
+
+function drawSporeHazards() {
+  for (const h of sporeHazards) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+
+    if (h.state === "dormant") {
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * 0.6, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(30, 41, 59, 0.7)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (h.state === "warning") {
+      // Glowing amber/orange warning animation before activation
+      const pulse = 0.5 + 0.5 * Math.sin(time * 0.35);
+      const warnGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, h.radius + 14);
+      warnGlow.addColorStop(0, `rgba(251, 191, 36, ${0.55 * pulse})`);
+      warnGlow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = warnGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius + 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * (0.65 + 0.35 * h.progress), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (h.state === "active") {
+      // Active toxic crimson spore cloud
+      const pulse = 0.85 + 0.15 * Math.sin(time * 0.25);
+      const activeGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, h.radius + 12);
+      activeGlow.addColorStop(0, "rgba(244, 63, 94, 0.78)");
+      activeGlow.addColorStop(0.6, "rgba(225, 29, 72, 0.42)");
+      activeGlow.addColorStop(1, "rgba(225, 29, 72, 0)");
+      ctx.fillStyle = activeGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, (h.radius + 12) * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * 0.85, 0, Math.PI * 2);
+      ctx.strokeStyle = "#fda4af";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   time += 1;
   updatePlayer();
+  updateSporeHazards();
   updateRipples();
   if (gameState === "playing") {
     updateHud();
@@ -1237,6 +1336,7 @@ function render() {
 
   drawBackground();
   drawHyphaeNetwork();
+  drawSporeHazards();
   drawRipples();
   drawRockMasses();
   mushrooms.forEach(drawMushroom);

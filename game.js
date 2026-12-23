@@ -271,12 +271,68 @@ function playTone(freqStart, freqEnd, duration, type = "sawtooth") {
   }
 }
 
-// Dormant spore dead-end hazards that cycle periodically (and patrol in Level 2+)
+// Dormant spore dead-end hazards that cycle periodically and follow predefined paths in Level 2+
 const sporeHazards = [
-  { x: 115, y: 395, baseX: 115, baseY: 395, vx: 0.7, vy: 0.25, range: 38, radius: 22, state: "dormant", offset: 0 },
-  { x: 370, y: 455, baseX: 370, baseY: 455, vx: 0.85, vy: -0.2, range: 45, radius: 22, state: "dormant", offset: 80 },
-  { x: 690, y: 430, baseX: 690, baseY: 430, vx: -0.75, vy: 0.3, range: 42, radius: 22, state: "dormant", offset: 160 },
-  { x: 785, y: 225, baseX: 785, baseY: 225, vx: 0.6, vy: 0.5, range: 35, radius: 20, state: "dormant", offset: 220 },
+  {
+    x: 115,
+    y: 395,
+    radius: 24,
+    state: "dormant",
+    offset: 0,
+    pathIndex: 0,
+    pathDir: 1,
+    speed: 1.1,
+    waypoints: [
+      { x: 115, y: 395 },
+      { x: 245, y: 435 },
+      { x: 370, y: 455 },
+    ],
+  },
+  {
+    x: 435,
+    y: 120,
+    radius: 24,
+    state: "dormant",
+    offset: 80,
+    pathIndex: 0,
+    pathDir: 1,
+    speed: 1.25,
+    waypoints: [
+      { x: 435, y: 120 },
+      { x: 435, y: 245 },
+      { x: 435, y: 365 },
+    ],
+  },
+  {
+    x: 690,
+    y: 430,
+    radius: 24,
+    state: "dormant",
+    offset: 160,
+    pathIndex: 0,
+    pathDir: 1,
+    speed: 1.15,
+    waypoints: [
+      { x: 690, y: 430 },
+      { x: 585, y: 460 },
+      { x: 485, y: 470 },
+    ],
+  },
+  {
+    x: 690,
+    y: 185,
+    radius: 22,
+    state: "dormant",
+    offset: 220,
+    pathIndex: 0,
+    pathDir: 1,
+    speed: 1.2,
+    waypoints: [
+      { x: 610, y: 180 },
+      { x: 740, y: 205 },
+      { x: 845, y: 270 },
+    ],
+  },
 ];
 
 const LEVEL1_PUZZLES = [
@@ -1316,13 +1372,22 @@ function updateSporeHazards() {
   const totalCycle = dormantDur + warningDur + activeDur;
 
   for (const h of sporeHazards) {
-    // Move spore hazards along their patrol vectors in Level 2+
-    if (selectedLevel.id >= 2) {
-      h.x += h.vx;
-      h.y += h.vy;
-      if (Math.hypot(h.x - h.baseX, h.y - h.baseY) > h.range) {
-        h.vx *= -1;
-        h.vy *= -1;
+    // Follow predefined waypoint paths in Level 2+
+    if (selectedLevel.id >= 2 && h.waypoints && h.waypoints.length > 1) {
+      const target = h.waypoints[h.pathIndex];
+      const dx = target.x - h.x;
+      const dy = target.y - h.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= h.speed) {
+        h.x = target.x;
+        h.y = target.y;
+        if (h.pathIndex + h.pathDir >= h.waypoints.length || h.pathIndex + h.pathDir < 0) {
+          h.pathDir *= -1;
+        }
+        h.pathIndex += h.pathDir;
+      } else {
+        h.x += (dx / dist) * h.speed;
+        h.y += (dy / dist) * h.speed;
       }
     }
 
@@ -1341,6 +1406,24 @@ function updateSporeHazards() {
 }
 
 function drawSporeHazards() {
+  // Draw predefined patrol paths in Level 2+ so dangerous areas are clear
+  if (selectedLevel.id >= 2 && gameState === "playing") {
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = "rgba(244, 63, 94, 0.25)";
+    ctx.lineWidth = 1.5;
+    for (const h of sporeHazards) {
+      if (!h.waypoints || h.waypoints.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(h.waypoints[0].x, h.waypoints[0].y);
+      for (let i = 1; i < h.waypoints.length; i++) {
+        ctx.lineTo(h.waypoints[i].x, h.waypoints[i].y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   for (const h of sporeHazards) {
     ctx.save();
     ctx.translate(h.x, h.y);

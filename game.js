@@ -250,15 +250,68 @@ let lockedSwitch = null; // { kind, ref, remainingFrames }
 let empTimer = 0;
 let empWave = null;
 let audioCtx = null;
+let musicStarted = false;
+const fxParticles = [];
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  if (!musicStarted) {
+    startAmbientMusic();
+  }
+}
+
+function startAmbientMusic() {
+  if (musicStarted || !audioCtx) return;
+  musicStarted = true;
+  try {
+    const masterGain = audioCtx.createGain();
+    masterGain.gain.setValueAtTime(0.045, audioCtx.currentTime);
+    masterGain.connect(audioCtx.destination);
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(320, audioCtx.currentTime);
+    filter.connect(masterGain);
+
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    osc1.type = "sine";
+    osc2.type = "triangle";
+    osc1.frequency.setValueAtTime(73.42, audioCtx.currentTime); // D2
+    osc2.frequency.setValueAtTime(110.0, audioCtx.currentTime); // A2
+    osc1.connect(filter);
+    osc2.connect(filter);
+    osc1.start();
+    osc2.start();
+  } catch {
+    // Ignore if audio is blocked
+  }
+}
+
+function spawnParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const speed = 1.2 + Math.random() * 2.4;
+    fxParticles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 1.8 + Math.random() * 2.2,
+      alpha: 1,
+      color,
+    });
+  }
+}
 
 function playTone(freqStart, freqEnd, duration, type = "sawtooth") {
   try {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
+    ensureAudioContext();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = type;
@@ -891,6 +944,7 @@ function loadLevel(level) {
 }
 
 document.getElementById("btnStartGame").addEventListener("click", () => {
+  ensureAudioContext();
   loadLevel(selectedLevel);
   setScreen("playing");
 });
@@ -964,6 +1018,8 @@ function damagePlayer(amount) {
   if (player.invulnTimer > 0 || gameState !== "playing") return;
   player.health = Math.max(0, player.health - amount);
   player.invulnTimer = 45;
+  playTone(150, 65, 0.18, "sawtooth");
+  spawnParticles(player.x, player.y, "244, 63, 94", 10);
   updateSelectedLevelUI();
   if (player.health <= 0) {
     activeRipples.length = 0;
@@ -1124,6 +1180,8 @@ function shiftSplitter(splitter) {
   if (lockedSwitch && lockedSwitch.ref === splitter) return;
   splitter.modeIndex = (splitter.modeIndex + 1) % splitter.modes.length;
   lastUsedSwitch = { kind: "splitter", ref: splitter };
+  playTone(560, 780, 0.08, "triangle");
+  spawnParticles(splitter.x, splitter.y, "94, 234, 212", 8);
   updateNetworkState();
 }
 
@@ -1132,6 +1190,8 @@ function toggleRelayNode(node) {
   if (lockedSwitch && lockedSwitch.ref === node) return;
   node.active = !node.active;
   lastUsedSwitch = { kind: "relay", ref: node };
+  playTone(420, 620, 0.08, "triangle");
+  spawnParticles(node.x, node.y, "94, 234, 212", 8);
   updateNetworkState();
 }
 
@@ -1331,6 +1391,8 @@ function updateRipples() {
           radius: 6,
           alpha: 1,
         });
+        playTone(480, 960, 0.2, "sine");
+        spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2, "253, 230, 138", 14);
         break;
       }
     }
@@ -1543,6 +1605,7 @@ function updateEmpSystem() {
     empTimer = 0;
     empWave = { x: canvas.width / 2, y: canvas.height / 2, radius: 20, alpha: 0.9 };
     playTone(520, 110, 0.35, "sawtooth");
+    spawnParticles(canvas.width / 2, canvas.height / 2, "167, 139, 250", 16);
 
     if (lastUsedSwitch) {
       lockedSwitch = {
@@ -1599,6 +1662,25 @@ function drawEmpAndLockFeedback() {
   }
 }
 
+function updateAndDrawParticles() {
+  for (let i = fxParticles.length - 1; i >= 0; i--) {
+    const p = fxParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+    p.alpha -= 0.025;
+    if (p.alpha <= 0) {
+      fxParticles.splice(i, 1);
+      continue;
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+    ctx.fill();
+  }
+}
+
 function render() {
   time += 1;
   updatePlayer();
@@ -1618,6 +1700,7 @@ function render() {
   mushrooms.forEach(drawMushroom);
   drawPlayer();
   drawSpores();
+  updateAndDrawParticles();
 
   if (gameState === "playing" && selectedLevel.id === 1 && !levelCompleted) {
     const puzzle = LEVEL1_PUZZLES[Math.min(currentPuzzleIndex, LEVEL1_PUZZLES.length - 1)];

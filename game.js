@@ -40,6 +40,9 @@ const player = {
   radius: 16,
   facing: 1, // 1 = right, -1 = left
   walkCycle: 0,
+  health: 100,
+  maxHealth: 100,
+  invulnTimer: 0,
 };
 
 const mainMenuEl = document.getElementById("mainMenu");
@@ -63,16 +66,20 @@ function seededRandom(seed) {
 
 const rand = seededRandom(1144);
 
-// Floating bioluminescent spores
-const spores = Array.from({ length: 55 }, () => ({
-  x: rand() * canvas.width,
-  y: rand() * canvas.height,
-  r: 0.8 + rand() * 2.2,
-  speedY: -0.12 - rand() * 0.25,
-  speedX: (rand() - 0.5) * 0.2,
-  phase: rand() * Math.PI * 2,
-  color: rand() > 0.3 ? "94, 234, 212" : "167, 243, 208",
-}));
+// Floating bioluminescent spores (some are dangerous toxic spores)
+const spores = Array.from({ length: 55 }, (_, i) => {
+  const dangerous = i % 5 === 0;
+  return {
+    x: rand() * canvas.width,
+    y: rand() * canvas.height,
+    r: dangerous ? 3.2 + rand() * 1.4 : 0.8 + rand() * 2.2,
+    speedY: -0.12 - rand() * 0.25,
+    speedX: (rand() - 0.5) * 0.2,
+    phase: rand() * Math.PI * 2,
+    dangerous,
+    color: dangerous ? "244, 63, 94" : rand() > 0.3 ? "94, 234, 212" : "167, 243, 208",
+  };
+});
 
 // Distant background rock pillars
 const bgPillars = Array.from({ length: 9 }, (_, i) => ({
@@ -600,7 +607,7 @@ function setScreen(state) {
 function updateSelectedLevelUI() {
   selectedLevelNameEl.textContent = selectedLevel.name;
   selectedDifficultyEl.textContent = selectedLevel.difficulty;
-  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty} | Cancelled: ${cancelledCount}`;
+  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty} | HP: ${player.health}/${player.maxHealth} | Cancelled: ${cancelledCount}`;
 }
 
 function renderLevelCards() {
@@ -649,8 +656,62 @@ document.getElementById("btnReturnMenu").addEventListener("click", () => {
   setScreen("menu");
 });
 
+function pointInPolygon(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function collidesWithRockMasses(cx, cy, radius) {
+  for (const poly of rockMasses) {
+    if (pointInPolygon(cx, cy, poly)) return true;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      if (distToSegment(cx, cy, poly[j].x, poly[j].y, poly[i].x, poly[i].y) < radius) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function damagePlayer(amount) {
+  if (player.invulnTimer > 0) return;
+  player.health = Math.max(0, player.health - amount);
+  player.invulnTimer = 45;
+  if (player.health <= 0) {
+    player.health = player.maxHealth;
+    player.x = 440;
+    player.y = 295;
+    player.vx = 0;
+    player.vy = 0;
+    activeRipples.length = 0;
+  }
+  updateSelectedLevelUI();
+}
+
 function updatePlayer() {
   if (gameState !== "playing") return;
+
+  if (player.invulnTimer > 0) {
+    player.invulnTimer -= 1;
+  }
 
   let dx = 0;
   let dy = 0;
@@ -677,30 +738,57 @@ function updatePlayer() {
   player.vx += (targetVx - player.vx) * smoothing;
   player.vy += (targetVy - player.vy) * smoothing;
 
-  player.x += player.vx;
-  player.y += player.vy;
-
-  // Screen boundary restrictions
   const pad = player.radius + 4;
-  player.x = Math.max(pad, Math.min(canvas.width - pad, player.x));
-  player.y = Math.max(pad, Math.min(canvas.height - pad, player.y));
+
+  // Move X with obstacle & boundary collision
+  const nextX = Math.max(pad, Math.min(canvas.width - pad, player.x + player.vx));
+  if (!collidesWithRockMasses(nextX, player.y, player.radius - 2)) {
+    player.x = nextX;
+  } else {
+    player.vx = 0;
+  }
+
+  // Move Y with obstacle & boundary collision
+  const nextY = Math.max(pad, Math.min(canvas.height - pad, player.y + player.vy));
+  if (!collidesWithRockMasses(player.x, nextY, player.radius - 2)) {
+    player.y = nextY;
+  } else {
+    player.vy = 0;
+  }
 
   const moving = Math.hypot(player.vx, player.vy) > 0.25;
   if (moving) {
     player.walkCycle += 0.2;
   }
+
+  // Detect contact with dangerous spores
+  for (const s of spores) {
+    if (s.dangerous && Math.hypot(player.x - s.x, player.y - s.y) < player.radius + s.r + 2) {
+      damagePlayer(10);
+      break;
+    }
+  }
+
+  // Detect contact with destructive network ripple hazards
+  for (const r of activeRipples) {
+    if (r.phase === 1 && Math.hypot(player.x - r.x, player.y - r.y) < player.radius + 10) {
+      damagePlayer(15);
+      break;
+    }
+  }
 }
 
 function drawPlayer() {
-  const { x, y, facing, walkCycle } = player;
+  const { x, y, facing, walkCycle, invulnTimer } = player;
   const bob = Math.sin(walkCycle) * 2;
+  const isHit = invulnTimer > 0 && Math.floor(invulnTimer / 4) % 2 === 0;
 
   ctx.save();
   ctx.translate(x, y);
 
   // Soft bioluminescent aura around player for clear visibility
   const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
-  aura.addColorStop(0, "rgba(94, 234, 212, 0.32)");
+  aura.addColorStop(0, isHit ? "rgba(244, 63, 94, 0.45)" : "rgba(94, 234, 212, 0.32)");
   aura.addColorStop(1, "rgba(94, 234, 212, 0)");
   ctx.fillStyle = aura;
   ctx.beginPath();

@@ -17,11 +17,11 @@ const LEVELS = [
   },
   {
     id: 2,
-    name: "Grove II — Tangled Hyphae",
+    name: "Grove II — Tangled Hyphae (Finale)",
     difficulty: "Normal",
-    targetCancellations: 5,
+    targetCancellations: 6,
     unlocked: false,
-    description: "Narrower passages and denser spore interference.",
+    description: "Complex hyphae, 3 wave-splitters, and moving spore hazards.",
   },
   {
     id: 3,
@@ -215,6 +215,19 @@ const waveSplitters = [
       { label: "DUAL", targets: ["n5", "n4"] },
     ],
   },
+  {
+    id: "sp3",
+    nodeId: "n4",
+    x: 475,
+    y: 475,
+    modeIndex: 0,
+    minLevel: 2,
+    modes: [
+      { label: "CORE", targets: ["core"] },
+      { label: "UP", targets: ["n2"] },
+      { label: "DUAL", targets: ["core", "n2"] },
+    ],
+  },
 ];
 
 const energizedNodes = new Set();
@@ -227,12 +240,12 @@ let sporesActive = true;
 let levelCompleted = false;
 let currentPuzzleIndex = 0;
 
-// Dormant spore dead-end hazards that cycle periodically (inactive in Level 1 tutorial)
+// Dormant spore dead-end hazards that cycle periodically (and patrol in Level 2+)
 const sporeHazards = [
-  { x: 115, y: 395, radius: 22, state: "dormant", timer: 0, offset: 0 },
-  { x: 370, y: 455, radius: 22, state: "dormant", timer: 0, offset: 80 },
-  { x: 690, y: 430, radius: 22, state: "dormant", timer: 0, offset: 160 },
-  { x: 785, y: 225, radius: 20, state: "dormant", timer: 0, offset: 220 },
+  { x: 115, y: 395, baseX: 115, baseY: 395, vx: 0.7, vy: 0.25, range: 38, radius: 22, state: "dormant", offset: 0 },
+  { x: 370, y: 455, baseX: 370, baseY: 455, vx: 0.85, vy: -0.2, range: 45, radius: 22, state: "dormant", offset: 80 },
+  { x: 690, y: 430, baseX: 690, baseY: 430, vx: -0.75, vy: 0.3, range: 42, radius: 22, state: "dormant", offset: 160 },
+  { x: 785, y: 225, baseX: 785, baseY: 225, vx: 0.6, vy: 0.5, range: 35, radius: 20, state: "dormant", offset: 220 },
 ];
 
 const LEVEL1_PUZZLES = [
@@ -272,7 +285,11 @@ function spawnRippleOnEdge(fromId, toId, edgeIndex, phase = 1) {
 }
 
 function getSplitterForNode(nodeId) {
-  return waveSplitters.find((sp) => sp.nodeId === nodeId) || null;
+  return (
+    waveSplitters.find(
+      (sp) => sp.nodeId === nodeId && (!sp.minLevel || selectedLevel.id >= sp.minLevel)
+    ) || null
+  );
 }
 
 function isEdgeAllowedBySplitter(fromId, toId) {
@@ -489,6 +506,7 @@ function drawHyphaeNetwork() {
 
   // Draw interactive wave-splitters with directional indicators
   for (const sp of waveSplitters) {
+    if (sp.minLevel && selectedLevel.id < sp.minLevel) continue;
     const activeMode = sp.modes[sp.modeIndex];
     const isPowered = energizedNodes.has(sp.nodeId);
     const distToPlayer = Math.hypot(player.x - sp.x, player.y - sp.y);
@@ -1259,6 +1277,16 @@ function updateSporeHazards() {
   const totalCycle = dormantDur + warningDur + activeDur;
 
   for (const h of sporeHazards) {
+    // Move spore hazards along their patrol vectors in Level 2+
+    if (selectedLevel.id >= 2) {
+      h.x += h.vx;
+      h.y += h.vy;
+      if (Math.hypot(h.x - h.baseX, h.y - h.baseY) > h.range) {
+        h.vx *= -1;
+        h.vy *= -1;
+      }
+    }
+
     const t = (time + h.offset) % totalCycle;
     if (t < dormantDur) {
       h.state = "dormant";

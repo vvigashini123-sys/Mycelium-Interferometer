@@ -220,6 +220,7 @@ const cancellationEffects = [];
 let rippleSpawnTimer = 0;
 let counterRippleSpawnTimer = 0;
 let cancelledCount = 0;
+let sporesActive = true;
 
 function getEdgeCurveMidpoint(fromNode, toNode, edgeIndex) {
   return {
@@ -665,7 +666,56 @@ function renderLevelCards() {
   }
 }
 
+function loadLevel(level) {
+  selectedLevel = level;
+  cancelledCount = 0;
+  activeRipples.length = 0;
+  cancellationEffects.length = 0;
+  rippleSpawnTimer = 0;
+  counterRippleSpawnTimer = 0;
+  player.health = player.maxHealth;
+  player.invulnTimer = 0;
+  player.vx = 0;
+  player.vy = 0;
+
+  if (level.id === 1) {
+    // Level 1: Controlled tutorial room
+    sporesActive = false; // Keep dormant spore dead-ends inactive initially
+    player.x = 180;
+    player.y = 210;
+
+    // Simple initial state: sp1 points to dormant dead-end (DOWN) so player learns to shift it UP
+    waveSplitters[0].modeIndex = 1; // DOWN
+    waveSplitters[1].modeIndex = 0; // RIGHT
+
+    for (const node of networkNodes) {
+      if (node.id === "n3" || node.id === "n4") {
+        node.active = false; // Dormant dead-end branches
+      } else if (node.type === "relay") {
+        node.active = true;
+      }
+    }
+  } else {
+    sporesActive = true;
+    player.x = 440;
+    player.y = 295;
+    waveSplitters[0].modeIndex = 0;
+    waveSplitters[1].modeIndex = 0;
+    for (const node of networkNodes) {
+      if (node.id === "n2" || node.id === "n4") {
+        node.active = false;
+      } else if (node.type === "relay") {
+        node.active = true;
+      }
+    }
+  }
+
+  updateNetworkState();
+  updateSelectedLevelUI();
+}
+
 document.getElementById("btnStartGame").addEventListener("click", () => {
+  loadLevel(selectedLevel);
   setScreen("playing");
 });
 
@@ -795,11 +845,13 @@ function updatePlayer() {
     player.walkCycle += 0.2;
   }
 
-  // Detect contact with dangerous spores
-  for (const s of spores) {
-    if (s.dangerous && Math.hypot(player.x - s.x, player.y - s.y) < player.radius + s.r + 2) {
-      damagePlayer(10);
-      break;
+  // Detect contact with dangerous spores (inactive in Level 1 tutorial)
+  if (sporesActive) {
+    for (const s of spores) {
+      if (s.dangerous && Math.hypot(player.x - s.x, player.y - s.y) < player.radius + s.r + 2) {
+        damagePlayer(10);
+        break;
+      }
     }
   }
 
@@ -1140,6 +1192,23 @@ function render() {
   mushrooms.forEach(drawMushroom);
   drawPlayer();
   drawSpores();
+
+  if (gameState === "playing" && selectedLevel.id === 1) {
+    ctx.save();
+    ctx.font = "13px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(9, 18, 23, 0.82)";
+    ctx.fillRect(180, canvas.height - 42, canvas.width - 360, 28);
+    ctx.strokeStyle = "rgba(94, 234, 212, 0.35)";
+    ctx.strokeRect(180, canvas.height - 42, canvas.width - 360, 28);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(
+      "Tutorial: Shift Splitter A [E / Click] to UP to energize the Core and cancel ripples.",
+      canvas.width / 2,
+      canvas.height - 24
+    );
+    ctx.restore();
+  }
 
   requestAnimationFrame(render);
 }

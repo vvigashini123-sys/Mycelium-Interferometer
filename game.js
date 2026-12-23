@@ -240,6 +240,37 @@ let sporesActive = true;
 let levelCompleted = false;
 let currentPuzzleIndex = 0;
 
+// EMP pulse & switch lock state (Level 2+)
+let lastUsedSwitch = null; // { kind: "splitter" | "relay", ref }
+let lockedSwitch = null; // { kind, ref, remainingFrames }
+let empTimer = 0;
+let empWave = null;
+let audioCtx = null;
+
+function playTone(freqStart, freqEnd, duration, type = "sawtooth") {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
 // Dormant spore dead-end hazards that cycle periodically (and patrol in Level 2+)
 const sporeHazards = [
   { x: 115, y: 395, baseX: 115, baseY: 395, vx: 0.7, vy: 0.25, range: 38, radius: 22, state: "dormant", offset: 0 },
@@ -721,6 +752,10 @@ function loadLevel(level) {
   cancelledCount = 0;
   levelCompleted = false;
   currentPuzzleIndex = 0;
+  lastUsedSwitch = null;
+  lockedSwitch = null;
+  empTimer = 0;
+  empWave = null;
   activeRipples.length = 0;
   cancellationEffects.length = 0;
   rippleSpawnTimer = 0;
@@ -991,13 +1026,17 @@ function drawPlayer() {
 
 function shiftSplitter(splitter) {
   if (!splitter) return;
+  if (lockedSwitch && lockedSwitch.ref === splitter) return;
   splitter.modeIndex = (splitter.modeIndex + 1) % splitter.modes.length;
+  lastUsedSwitch = { kind: "splitter", ref: splitter };
   updateNetworkState();
 }
 
 function toggleRelayNode(node) {
   if (!node || node.type !== "relay") return;
+  if (lockedSwitch && lockedSwitch.ref === node) return;
   node.active = !node.active;
+  lastUsedSwitch = { kind: "relay", ref: node };
   updateNetworkState();
 }
 
@@ -1353,10 +1392,77 @@ function drawSporeHazards() {
   }
 }
 
+function updateEmpSystem() {
+  if (gameState !== "playing" || selectedLevel.id < 2 || levelCompleted) {
+    return;
+  }
+
+  empTimer += 1;
+  if (empTimer >= 300) {
+    empTimer = 0;
+    empWave = { x: canvas.width / 2, y: canvas.height / 2, radius: 20, alpha: 0.9 };
+    playTone(520, 110, 0.35, "sawtooth");
+
+    if (lastUsedSwitch) {
+      lockedSwitch = {
+        kind: lastUsedSwitch.kind,
+        ref: lastUsedSwitch.ref,
+        remainingFrames: 180,
+      };
+    }
+  }
+
+  if (empWave) {
+    empWave.radius += 16;
+    empWave.alpha -= 0.025;
+    if (empWave.alpha <= 0) {
+      empWave = null;
+    }
+  }
+
+  if (lockedSwitch) {
+    lockedSwitch.remainingFrames -= 1;
+    if (lockedSwitch.remainingFrames <= 0) {
+      lockedSwitch = null;
+      playTone(320, 640, 0.18, "sine");
+    }
+  }
+}
+
+function drawEmpAndLockFeedback() {
+  if (empWave) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(empWave.x, empWave.y, empWave.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(167, 139, 250, ${empWave.alpha})`;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (lockedSwitch) {
+    const target = lockedSwitch.ref;
+    const secs = (lockedSwitch.remainingFrames / 60).toFixed(1);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, 20 + Math.sin(time * 0.25) * 2, 0, Math.PI * 2);
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.font = "bold 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fda4af";
+    ctx.fillText(`EMP LOCKED (${secs}s)`, target.x, target.y - 28);
+    ctx.restore();
+  }
+}
+
 function render() {
   time += 1;
   updatePlayer();
   updateSporeHazards();
+  updateEmpSystem();
   updateRipples();
   if (gameState === "playing") {
     updateHud();
@@ -1366,6 +1472,7 @@ function render() {
   drawHyphaeNetwork();
   drawSporeHazards();
   drawRipples();
+  drawEmpAndLockFeedback();
   drawRockMasses();
   mushrooms.forEach(drawMushroom);
   drawPlayer();

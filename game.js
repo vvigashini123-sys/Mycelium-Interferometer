@@ -54,6 +54,10 @@ const player = {
 const mainMenuEl = document.getElementById("mainMenu");
 const levelSelectMenuEl = document.getElementById("levelSelectMenu");
 const instructionsMenuEl = document.getElementById("instructionsMenu");
+const endScreenEl = document.getElementById("endScreen");
+const endEyebrowEl = document.getElementById("endEyebrow");
+const endTitleEl = document.getElementById("endTitle");
+const endMessageEl = document.getElementById("endMessage");
 const gameHudEl = document.getElementById("gameHud");
 const selectedLevelNameEl = document.getElementById("selectedLevelName");
 const selectedDifficultyEl = document.getElementById("selectedDifficulty");
@@ -741,7 +745,16 @@ function setScreen(state) {
   mainMenuEl.classList.toggle("hidden", state !== "menu");
   levelSelectMenuEl.classList.toggle("hidden", state !== "levelSelect");
   instructionsMenuEl.classList.toggle("hidden", state !== "instructions");
+  endScreenEl.classList.toggle("hidden", state !== "victory" && state !== "gameover");
   gameHudEl.classList.toggle("hidden", state !== "playing");
+}
+
+function showEndScreen(isVictory, message) {
+  endEyebrowEl.textContent = isVictory ? "OBJECTIVES COMPLETE" : "SIGNAL LOST";
+  endTitleEl.textContent = isVictory ? "Victory!" : "Game Over";
+  endTitleEl.style.color = isVictory ? "#5eead4" : "#fda4af";
+  endMessageEl.textContent = message;
+  setScreen(isVictory ? "victory" : "gameover");
 }
 
 function isLevel2FinalAligned() {
@@ -903,6 +916,15 @@ document.getElementById("btnReturnMenu").addEventListener("click", () => {
   setScreen("menu");
 });
 
+document.getElementById("btnRestartLevel").addEventListener("click", () => {
+  loadLevel(selectedLevel);
+  setScreen("playing");
+});
+
+document.getElementById("btnEndMenu").addEventListener("click", () => {
+  setScreen("menu");
+});
+
 function pointInPolygon(px, py, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -939,18 +961,15 @@ function collidesWithRockMasses(cx, cy, radius) {
 }
 
 function damagePlayer(amount) {
-  if (player.invulnTimer > 0) return;
+  if (player.invulnTimer > 0 || gameState !== "playing") return;
   player.health = Math.max(0, player.health - amount);
   player.invulnTimer = 45;
-  if (player.health <= 0) {
-    player.health = player.maxHealth;
-    player.x = 440;
-    player.y = 295;
-    player.vx = 0;
-    player.vy = 0;
-    activeRipples.length = 0;
-  }
   updateSelectedLevelUI();
+  if (player.health <= 0) {
+    activeRipples.length = 0;
+    playTone(220, 75, 0.4, "sawtooth");
+    showEndScreen(false, "Your health reached zero in the subterranean grove.");
+  }
 }
 
 function updatePlayer() {
@@ -1277,6 +1296,8 @@ function updateRipples() {
               levelCompleted = true;
               activeRipples.length = 0;
               LEVELS[1].unlocked = true;
+              playTone(440, 880, 0.35, "sine");
+              showEndScreen(true, "All Level 1 puzzles solved! Level 2 is now unlocked.");
             }
           }
         } else if (
@@ -1290,6 +1311,7 @@ function updateRipples() {
           playTone(440, 880, 0.35, "sine");
           const nextLevel = LEVELS.find((l) => l.id === 3);
           if (nextLevel) nextLevel.unlocked = true;
+          showEndScreen(true, "Final Puzzle Solved! Fungal Grove stabilized and Level 3 unlocked.");
         } else if (
           selectedLevel.id !== 2 &&
           cancelledCount >= (selectedLevel.targetCancellations || 5) &&
@@ -1299,6 +1321,7 @@ function updateRipples() {
           activeRipples.length = 0;
           const nextLevel = LEVELS.find((l) => l.id === selectedLevel.id + 1);
           if (nextLevel) nextLevel.unlocked = true;
+          showEndScreen(true, "All grove objectives completed!");
         }
 
         updateSelectedLevelUI();

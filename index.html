@@ -63,8 +63,35 @@
 
       <!-- In-Game HUD (shown when playing) -->
       <div id="gameHud" class="game-hud hidden">
-        <span id="hudLevelInfo" class="hud-pill">Grove I · Normal</span>
-        <button id="btnReturnMenu" class="hud-btn" type="button">Menu</button>
+        <div class="hud-panel">
+          <div id="hudLevelTitle" class="hud-title">Grove I · Normal</div>
+          <div id="hudObjective" class="hud-sub">Objective: Energize Core &amp; Cancel Ripples</div>
+        </div>
+
+        <div class="hud-panel hud-meters">
+          <div class="hud-meter">
+            <div class="hud-meter-label">
+              <span>Health</span>
+              <span id="hudHealthText">100/100</span>
+            </div>
+            <div class="hud-bar"><div id="hudHealthFill" class="hud-fill health"></div></div>
+          </div>
+          <div class="hud-meter">
+            <div class="hud-meter-label">
+              <span>Progress</span>
+              <span id="hudProgressText">0/5</span>
+            </div>
+            <div class="hud-bar"><div id="hudProgressFill" class="hud-fill progress"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-right">
+          <div class="hud-stats">
+            <span id="hudRipples" class="hud-stat">Ripples: 0</span>
+            <span id="hudPuzzleStatus" class="hud-stat status-offline">Core: Offline</span>
+          </div>
+          <button id="btnReturnMenu" class="hud-btn" type="button">Menu</button>
+        </div>
       </div>
     </div>
   </main>

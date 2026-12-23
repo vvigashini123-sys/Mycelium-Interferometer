@@ -11,18 +11,21 @@ const LEVELS = [
     id: 1,
     name: "Grove I — Shallow Channels",
     difficulty: "Easy",
+    targetCancellations: 3,
     description: "Wide fungal corridors with gentle bioluminescent drift.",
   },
   {
     id: 2,
     name: "Grove II — Tangled Hyphae",
     difficulty: "Normal",
+    targetCancellations: 5,
     description: "Narrower passages and denser spore interference.",
   },
   {
     id: 3,
     name: "Grove III — Abyssal Core",
     difficulty: "Hard",
+    targetCancellations: 8,
     description: "Tight subterranean channels with rapid phase shifts.",
   },
 ];
@@ -51,7 +54,14 @@ const instructionsMenuEl = document.getElementById("instructionsMenu");
 const gameHudEl = document.getElementById("gameHud");
 const selectedLevelNameEl = document.getElementById("selectedLevelName");
 const selectedDifficultyEl = document.getElementById("selectedDifficulty");
-const hudLevelInfoEl = document.getElementById("hudLevelInfo");
+const hudLevelTitleEl = document.getElementById("hudLevelTitle");
+const hudObjectiveEl = document.getElementById("hudObjective");
+const hudHealthTextEl = document.getElementById("hudHealthText");
+const hudHealthFillEl = document.getElementById("hudHealthFill");
+const hudProgressTextEl = document.getElementById("hudProgressText");
+const hudProgressFillEl = document.getElementById("hudProgressFill");
+const hudRipplesEl = document.getElementById("hudRipples");
+const hudPuzzleStatusEl = document.getElementById("hudPuzzleStatus");
 const levelListEl = document.getElementById("levelList");
 
 // Deterministic pseudo-random helper for consistent cavern details
@@ -604,10 +614,34 @@ function setScreen(state) {
   gameHudEl.classList.toggle("hidden", state !== "playing");
 }
 
+function updateHud() {
+  const target = selectedLevel.targetCancellations || 5;
+  const hpPct = Math.max(0, Math.min(100, (player.health / player.maxHealth) * 100));
+  const progPct = Math.max(0, Math.min(100, (cancelledCount / target) * 100));
+  const destructiveCount = activeRipples.filter((r) => r.phase === 1).length;
+  const coreOnline = energizedNodes.has("core");
+
+  hudLevelTitleEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty}`;
+  hudObjectiveEl.textContent =
+    cancelledCount >= target
+      ? "Objective Complete: Grove Stabilized!"
+      : `Objective: Energize Core & Cancel ${target} Ripples`;
+
+  hudHealthTextEl.textContent = `${player.health}/${player.maxHealth}`;
+  hudHealthFillEl.style.width = `${hpPct}%`;
+
+  hudProgressTextEl.textContent = `${cancelledCount}/${target}`;
+  hudProgressFillEl.style.width = `${progPct}%`;
+
+  hudRipplesEl.textContent = `Destructive Ripples: ${destructiveCount}`;
+  hudPuzzleStatusEl.textContent = coreOnline ? "Core: Synchronized" : "Core: Offline";
+  hudPuzzleStatusEl.className = `hud-stat ${coreOnline ? "status-online" : "status-offline"}`;
+}
+
 function updateSelectedLevelUI() {
   selectedLevelNameEl.textContent = selectedLevel.name;
   selectedDifficultyEl.textContent = selectedLevel.difficulty;
-  hudLevelInfoEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty} | HP: ${player.health}/${player.maxHealth} | Cancelled: ${cancelledCount}`;
+  updateHud();
 }
 
 function renderLevelCards() {
@@ -1095,6 +1129,9 @@ function render() {
   time += 1;
   updatePlayer();
   updateRipples();
+  if (gameState === "playing") {
+    updateHud();
+  }
 
   drawBackground();
   drawHyphaeNetwork();

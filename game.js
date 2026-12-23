@@ -11,7 +11,8 @@ const LEVELS = [
     id: 1,
     name: "Grove I — Shallow Channels",
     difficulty: "Easy",
-    targetCancellations: 3,
+    targetCancellations: 4,
+    unlocked: true,
     description: "Wide fungal corridors with gentle bioluminescent drift.",
   },
   {
@@ -19,6 +20,7 @@ const LEVELS = [
     name: "Grove II — Tangled Hyphae",
     difficulty: "Normal",
     targetCancellations: 5,
+    unlocked: false,
     description: "Narrower passages and denser spore interference.",
   },
   {
@@ -26,6 +28,7 @@ const LEVELS = [
     name: "Grove III — Abyssal Core",
     difficulty: "Hard",
     targetCancellations: 8,
+    unlocked: false,
     description: "Tight subterranean channels with rapid phase shifts.",
   },
 ];
@@ -221,6 +224,19 @@ let rippleSpawnTimer = 0;
 let counterRippleSpawnTimer = 0;
 let cancelledCount = 0;
 let sporesActive = true;
+let levelCompleted = false;
+let currentPuzzleIndex = 0;
+
+const LEVEL1_PUZZLES = [
+  {
+    title: "Puzzle 1/2: Shift Splitter A to UP & Splitter B to RIGHT",
+    requiredCancelled: 2,
+  },
+  {
+    title: "Puzzle 2/2: Shift Splitter A to DUAL & Splitter B to DOWN",
+    requiredCancelled: 4,
+  },
+];
 
 function getEdgeCurveMidpoint(fromNode, toNode, edgeIndex) {
   return {
@@ -623,10 +639,14 @@ function updateHud() {
   const coreOnline = energizedNodes.has("core");
 
   hudLevelTitleEl.textContent = `${selectedLevel.name} · ${selectedLevel.difficulty}`;
-  hudObjectiveEl.textContent =
-    cancelledCount >= target
-      ? "Objective Complete: Grove Stabilized!"
-      : `Objective: Energize Core & Cancel ${target} Ripples`;
+  if (levelCompleted) {
+    hudObjectiveEl.textContent = "Success! All Puzzles Complete — Level 2 Unlocked!";
+  } else if (selectedLevel.id === 1) {
+    const puzzle = LEVEL1_PUZZLES[Math.min(currentPuzzleIndex, LEVEL1_PUZZLES.length - 1)];
+    hudObjectiveEl.textContent = puzzle.title;
+  } else {
+    hudObjectiveEl.textContent = `Objective: Energize Core & Cancel ${target} Ripples`;
+  }
 
   hudHealthTextEl.textContent = `${player.health}/${player.maxHealth}`;
   hudHealthFillEl.style.width = `${hpPct}%`;
@@ -650,18 +670,22 @@ function renderLevelCards() {
   for (const level of LEVELS) {
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `level-card${level.id === selectedLevel.id ? " selected" : ""}`;
+    const isLocked = !level.unlocked;
+    card.className = `level-card${level.id === selectedLevel.id ? " selected" : ""}${isLocked ? " locked" : ""}`;
+    card.disabled = isLocked;
     card.innerHTML = `
       <h3>${level.name}</h3>
-      <span class="level-diff">Difficulty: ${level.difficulty}</span>
-      <p>${level.description}</p>
+      <span class="level-diff">${isLocked ? "Locked" : `Difficulty: ${level.difficulty}`}</span>
+      <p>${isLocked ? "Complete the previous grove to unlock." : level.description}</p>
     `;
-    card.addEventListener("click", () => {
-      selectedLevel = level;
-      updateSelectedLevelUI();
-      renderLevelCards();
-      setScreen("menu");
-    });
+    if (!isLocked) {
+      card.addEventListener("click", () => {
+        selectedLevel = level;
+        updateSelectedLevelUI();
+        renderLevelCards();
+        setScreen("menu");
+      });
+    }
     levelListEl.appendChild(card);
   }
 }
@@ -669,6 +693,8 @@ function renderLevelCards() {
 function loadLevel(level) {
   selectedLevel = level;
   cancelledCount = 0;
+  levelCompleted = false;
+  currentPuzzleIndex = 0;
   activeRipples.length = 0;
   cancellationEffects.length = 0;
   rippleSpawnTimer = 0;
@@ -1085,6 +1111,30 @@ function updateRipples() {
         toRemove.add(i);
         toRemove.add(j);
         cancelledCount += 1;
+
+        if (selectedLevel.id === 1 && !levelCompleted) {
+          const currentPuzzle = LEVEL1_PUZZLES[currentPuzzleIndex];
+          if (currentPuzzle && cancelledCount >= currentPuzzle.requiredCancelled) {
+            if (currentPuzzleIndex < LEVEL1_PUZZLES.length - 1) {
+              currentPuzzleIndex += 1;
+              // Activate lower relay for Puzzle 2
+              const n4 = networkNodes.find((n) => n.id === "n4");
+              if (n4) n4.active = true;
+              updateNetworkState();
+            } else {
+              // All Level 1 puzzles completed & destructive ripples cancelled
+              levelCompleted = true;
+              activeRipples.length = 0;
+              LEVELS[1].unlocked = true;
+            }
+          }
+        } else if (cancelledCount >= (selectedLevel.targetCancellations || 5) && !levelCompleted) {
+          levelCompleted = true;
+          activeRipples.length = 0;
+          const nextLevel = LEVELS.find((l) => l.id === selectedLevel.id + 1);
+          if (nextLevel) nextLevel.unlocked = true;
+        }
+
         updateSelectedLevelUI();
         cancellationEffects.push({
           x: (a.x + b.x) / 2,
@@ -1193,7 +1243,8 @@ function render() {
   drawPlayer();
   drawSpores();
 
-  if (gameState === "playing" && selectedLevel.id === 1) {
+  if (gameState === "playing" && selectedLevel.id === 1 && !levelCompleted) {
+    const puzzle = LEVEL1_PUZZLES[Math.min(currentPuzzleIndex, LEVEL1_PUZZLES.length - 1)];
     ctx.save();
     ctx.font = "13px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -1202,10 +1253,31 @@ function render() {
     ctx.strokeStyle = "rgba(94, 234, 212, 0.35)";
     ctx.strokeRect(180, canvas.height - 42, canvas.width - 360, 28);
     ctx.fillStyle = "#fde68a";
+    ctx.fillText(puzzle.title, canvas.width / 2, canvas.height - 24);
+    ctx.restore();
+  }
+
+  if (gameState === "playing" && levelCompleted) {
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 14, 18, 0.72)";
+    ctx.fillRect(220, 220, 520, 140);
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(220, 220, 520, 140);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#5eead4";
+    ctx.font = "bold 24px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillText("All Puzzles Completed!", canvas.width / 2, 268);
+
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "15px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText(
-      "Tutorial: Shift Splitter A [E / Click] to UP to energize the Core and cancel ripples.",
+      selectedLevel.id === 1
+        ? "All destructive ripples cancelled · Level 2 Unlocked!"
+        : "Grove stabilized! Use Menu to select another grove.",
       canvas.width / 2,
-      canvas.height - 24
+      305
     );
     ctx.restore();
   }
